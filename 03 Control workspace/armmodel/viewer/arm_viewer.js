@@ -1,12 +1,13 @@
 /* 三维视图。运动学在 arm_kinematics.js。
- * 逆运动学脚本在 arm-ready 之后使用 window.arm：
+ * 逆运动学由 viewer/ik_server.py 计算，页面上的「求解」会调用 /api/ik。
+ * arm-ready 之后也可以使用 window.arm：
+ *   arm.getChassis()              [x_mm, y_mm, yaw_deg]
  *   arm.getJoints()
- *   arm.forward(q)          缺省 q 时用当前关节角
- *   arm.jacobian(q, "pM")   3×6，mm/rad
- *   arm.setJoints(q)        刷新模型和滑条
- *   arm.applyDelta(dqDeg)
- *   arm.setTarget([x, y, z])
- *   arm.getTaskError()      当前任务点到目标的误差
+ *   arm.forward()                 世界系，用当前底盘和关节
+ *   arm.jacobian(q, "pM")         3×9，列是 x、y、yaw(rad)、q1…q6
+ *   arm.setChassis([x, y, yaw])
+ *   arm.setJoints(q)
+ *   arm.setSegment([x, y, z, nx, ny, length], zSign)
  */
 (function () {
   const K = window.ArmKinematics;
@@ -29,22 +30,70 @@
   fill.position.set(-320, 280, 180);
   scene.add(fill);
 
-  const grid = new THREE.GridHelper(900, 18, 0x9aafc0, 0xc5d0da);
+  const grid = new THREE.GridHelper(1600, 32, 0x9aafc0, 0xc5d0da);
   grid.rotation.x = Math.PI / 2;
   scene.add(grid);
-  scene.add(new THREE.AxesHelper(70));
-
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(36, 40, 12, 36),
-    new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.55, metalness: 0.18 })
-  );
-  base.rotation.x = Math.PI / 2;
-  base.position.z = 6;
-  scene.add(base);
+  scene.add(new THREE.AxesHelper(90));
 
   function metal(color) {
     return new THREE.MeshStandardMaterial({ color: color, roughness: 0.38, metalness: 0.16 });
   }
+
+  const chassis = new THREE.Group();
+  scene.add(chassis);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(120, 265, 8), metal(0x243447));
+  deck.position.z = 4;
+  chassis.add(deck);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(18, 36, 6), metal(0x1f4e79));
+  nose.position.set(0, 150, 9);
+  chassis.add(nose);
+
+  function makeWheel(sign) {
+    const group = new THREE.Group();
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(K.WHEEL_ROLL_RADIUS, K.WHEEL_ROLL_RADIUS, K.WHEEL_WIDTH, 32),
+      metal(0x2c3e50)
+    );
+    hub.rotation.z = -Math.PI / 2;
+    group.add(hub);
+    const axle = new THREE.Vector3(1, 0, 0);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < K.ROLLER_NUM; i++) {
+      const angle = (i / K.ROLLER_NUM) * Math.PI * 2;
+      const roller = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.4, 3.4, K.WHEEL_WIDTH, 8),
+        metal(0xb7c0c8)
+      );
+      const tread = K.WHEEL_ROLL_RADIUS - 1.2;
+      roller.position.set(0, Math.sin(angle) * tread, Math.cos(angle) * tread);
+      const tangent = new THREE.Vector3(0, Math.cos(angle), -Math.sin(angle));
+      const axis = axle.clone().multiplyScalar(Math.SQRT1_2).add(tangent.multiplyScalar(Math.SQRT1_2 * sign));
+      roller.quaternion.setFromUnitVectors(up, axis.normalize());
+      group.add(roller);
+    }
+    return group;
+  }
+
+  K.WHEEL_CONTACTS.forEach(function (point, index) {
+    const wheel = makeWheel(K.ROLLER_SIGN[index]);
+    wheel.position.set(point[0], point[1], K.WHEEL_AXIS_Z);
+    chassis.add(wheel);
+  });
+  const holeGeo = new THREE.SphereGeometry(4.5, 14, 10);
+  const holeMat = metal(0xf4d03f);
+  K.BASE_HOLES.forEach(function (point) {
+    const hole = new THREE.Mesh(holeGeo, holeMat);
+    hole.position.set(point[0], point[1], 9);
+    chassis.add(hole);
+  });
+  const mountHeight = K.Q1_IN_CHASSIS[2] - 8;
+  const mount = new THREE.Mesh(
+    new THREE.CylinderGeometry(20, 24, mountHeight, 28),
+    metal(0x1b2d3f)
+  );
+  mount.rotation.x = Math.PI / 2;
+  mount.position.set(K.Q1_IN_CHASSIS[0], K.Q1_IN_CHASSIS[1], 8 + mountHeight / 2);
+  chassis.add(mount);
 
   const linkMat = metal(0x1f4e79);
   const jointMat = metal(0xf4f7fa);
@@ -57,13 +106,6 @@
     emissive: 0x8a5a10,
     emissiveIntensity: 0.18,
   });
-  const targetMat = new THREE.MeshStandardMaterial({
-    color: 0xc0392b,
-    roughness: 0.4,
-    transparent: true,
-    opacity: 0.9,
-  });
-
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
   const linkGeo = new THREE.CylinderGeometry(4.4, 4.4, 1, 18);
   const jointGeo = new THREE.SphereGeometry(7.2, 22, 16);
@@ -90,13 +132,26 @@
   const centerTip = new THREE.Mesh(new THREE.SphereGeometry(4.2, 16, 12), centerMat);
   scene.add(leftTip, rightTip, centerTip);
 
-  const targetMesh = new THREE.Mesh(new THREE.SphereGeometry(7, 18, 12), targetMat);
-  scene.add(targetMesh);
-  const errorLine = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-    new THREE.LineBasicMaterial({ color: 0xc0392b })
-  );
-  scene.add(errorLine);
+  function ghost(color) {
+    return new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: 0.4,
+      transparent: true,
+      opacity: 0.45,
+    });
+  }
+  const targetLeft = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 12), ghost(0xd35400));
+  const targetRight = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 12), ghost(0x1e8449));
+  function makeLine(color) {
+    return new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: color })
+    );
+  }
+  const targetLine = makeLine(0x6c3483);
+  const errorLeft = makeLine(0xd35400);
+  const errorRight = makeLine(0x1e8449);
+  scene.add(targetLeft, targetRight, targetLine, errorLeft, errorRight);
 
   const axisLines = [];
   ["#c0392b", "#1f4e79", "#1f4e79", "#1f4e79", "#1a5276"].forEach(function (color) {
@@ -108,8 +163,8 @@
     axisLines.push(line);
   });
 
-  const look = new THREE.Vector3(0, 0, 190);
-  let radius = 820;
+  const look = new THREE.Vector3(0, 40, 240);
+  let radius = 1280;
   let theta = -0.55;
   let phi = 1.12;
 
@@ -142,10 +197,11 @@
     });
   }
 
+  const homePose = K.worldPose([0, 0, 0, 0, 0, 0], [0, 0, 0]);
   const state = {
     q: [0, 0, 0, 0, 0, 0],
-    target: [0, -160, 280],
-    task: "pM",
+    base: [0, 0, 0],
+    segment: K.segmentFromContacts(homePose.pL, homePose.pR),
     showAxes: false,
   };
   const listeners = new Set();
@@ -185,11 +241,55 @@
   const readouts = {};
   let errorNode = null;
   let statusNode = null;
+  let ikStatus = null;
+  let solveBtn = null;
+  let playToken = 0;
   const sliderInputs = [];
   const numberInputs = [];
-  const targetInputs = [];
+  const baseSliders = [];
+  const baseNumbers = [];
+  const segmentInputs = {};
+  let nzReadout = null;
+
+  function fmtNum(value, digits) {
+    const scale = 10 ** digits;
+    return (Math.round(value * scale) / scale).toFixed(digits);
+  }
+
+  function segmentNumber(segment, key) {
+    if (key === "x") return segment.mid[0];
+    if (key === "y") return segment.mid[1];
+    if (key === "z") return segment.mid[2];
+    if (key === "nx") return segment.nxy[0];
+    if (key === "ny") return segment.nxy[1];
+    return segment.length;
+  }
+
+  function formatSegment(key, value) {
+    return key === "nx" || key === "ny" ? fmtNum(value, 4) : fmtNum(value, 1);
+  }
+
+  function valuesInvalid(mid, nxy, length) {
+    return mid.concat(nxy, [length]).some(function (value) {
+      return !Number.isFinite(value);
+    }) || length < 0;
+  }
+
+  function syncSegmentInputs() {
+    ["x", "y", "z", "nx", "ny", "l"].forEach(function (key) {
+      if (segmentInputs[key]) {
+        segmentInputs[key].value = formatSegment(key, segmentNumber(state.segment, key));
+      }
+    });
+  }
+
+  function poseNow() {
+    return K.worldPose(state.q, state.base);
+  }
 
   function renderPose(pose) {
+    chassis.position.set(pose.base[0], pose.base[1], 0);
+    chassis.rotation.z = K.rad(pose.base[2]);
     const chain = pose.chain;
     for (let i = 0; i < armLinks.length; i++) placeLink(armLinks[i], chain[i], chain[i + 1]);
     placeLink(leftLink, pose.c, pose.pL);
@@ -200,14 +300,15 @@
     placePoint(leftTip, pose.pL);
     placePoint(rightTip, pose.pR);
     placePoint(centerTip, pose.pM);
-    placePoint(targetMesh, state.target);
-
-    const task = pose[state.task];
-    setLine(errorLine, task, state.target);
-    const model = K.detail(pose.q);
+    const ends = K.contactsFromSegment(state.segment);
+    placePoint(targetLeft, ends.pL);
+    placePoint(targetRight, ends.pR);
+    setLine(targetLine, ends.pL, ends.pR);
+    setLine(errorLeft, pose.pL, ends.pL);
+    setLine(errorRight, pose.pR, ends.pR);
     const specs = ["q1", "q2", "q3", "q4", "q5"];
     specs.forEach(function (name, i) {
-      const spec = model.axes[name];
+      const spec = pose.axes[name];
       axisLines[i].visible = state.showAxes;
       if (state.showAxes) setLine(axisLines[i], spec.origin, [
         spec.origin[0] + spec.axis[0] * 28,
@@ -220,13 +321,22 @@
       readouts.pL.textContent = fmtVec(pose.pL);
       readouts.pR.textContent = fmtVec(pose.pR);
       readouts.pM.textContent = fmtVec(pose.pM);
-      const delta = [
-        state.target[0] - task[0],
-        state.target[1] - task[1],
-        state.target[2] - task[2],
+      const got = K.segmentFromContacts(pose.pL, pose.pR);
+      const mid = [
+        got.mid[0] - state.segment.mid[0],
+        got.mid[1] - state.segment.mid[1],
+        got.mid[2] - state.segment.mid[2],
       ];
-      const norm = Math.hypot(delta[0], delta[1], delta[2]);
-      errorNode.innerHTML = state.task + " 到目标 <b>" + fmt(norm) + "</b> mm";
+      const cosine = Math.max(-1, Math.min(1,
+        got.direction[0] * ends.direction[0] +
+        got.direction[1] * ends.direction[1] +
+        got.direction[2] * ends.direction[2]
+      ));
+      const angle = Math.acos(cosine) * 180 / Math.PI;
+      errorNode.innerHTML =
+        "中点 <b>" + fmt(Math.hypot(mid[0], mid[1], mid[2])) + "</b> mm · 方向 <b>" +
+        fmt(angle) + "</b>° · 长度 <b>" + fmt(Math.abs(got.length - state.segment.length)) + "</b> mm";
+      if (nzReadout) nzReadout.textContent = fmtNum(ends.direction[2], 4);
     }
     draw();
     return pose;
@@ -246,7 +356,23 @@
       if (sliderInputs[i]) sliderInputs[i].value = String(value);
       if (numberInputs[i]) numberInputs[i].value = fmt(value);
     });
-    const pose = K.forward(state.q);
+    const pose = poseNow();
+    renderPose(pose);
+    publish(pose);
+    return pose;
+  }
+
+  function syncBaseInputs() {
+    state.base.forEach(function (value, i) {
+      if (baseSliders[i]) baseSliders[i].value = String(value);
+      if (baseNumbers[i]) baseNumbers[i].value = fmt(value);
+    });
+  }
+
+  function commitBase(base) {
+    state.base = K.asBase(base);
+    syncBaseInputs();
+    const pose = poseNow();
     renderPose(pose);
     publish(pose);
     return pose;
@@ -255,12 +381,47 @@
   function buildPanel() {
     panel.innerHTML = "";
     const title = document.createElement("h1");
-    title.textContent = "机械臂模型";
+    title.textContent = "底盘 + 机械臂";
     const sub = document.createElement("p");
     sub.className = "sub";
-    sub.textContent = "变换与 model.py 一致。逆运动学直接调用页面里的 arm。";
+    sub.textContent = "底盘 x、y、航向。目标是从左触点指向右触点的线段。";
     panel.appendChild(title);
     panel.appendChild(sub);
+
+    const hBase = document.createElement("h2");
+    hBase.textContent = "底盘 x y / mm，θ / °";
+    panel.appendChild(hBase);
+    const baseRanges = [[-600, 600], [-600, 600], [-180, 180]];
+    ["x", "y", "θ"].forEach(function (name, index) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const label = document.createElement("label");
+      label.textContent = name;
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = String(baseRanges[index][0]);
+      slider.max = String(baseRanges[index][1]);
+      slider.step = index === 2 ? "0.1" : "1";
+      slider.value = "0";
+      const number = document.createElement("input");
+      number.type = "number";
+      number.step = slider.step;
+      number.value = "0.0";
+      slider.addEventListener("input", function () {
+        const base = state.base.slice();
+        base[index] = Number(slider.value);
+        commitBase(base);
+      });
+      number.addEventListener("change", function () {
+        const base = state.base.slice();
+        base[index] = Number(number.value);
+        commitBase(base);
+      });
+      baseSliders[index] = slider;
+      baseNumbers[index] = number;
+      row.append(label, slider, number);
+      panel.appendChild(row);
+    });
 
     const hJoints = document.createElement("h2");
     hJoints.textContent = "关节角 / °";
@@ -303,20 +464,24 @@
     zeroBtn.type = "button";
     zeroBtn.textContent = "回零位";
     zeroBtn.addEventListener("click", function () {
+      state.base = [0, 0, 0];
+      syncBaseInputs();
       commit([0, 0, 0, 0, 0, 0]);
     });
     const demoBtn = document.createElement("button");
     demoBtn.type = "button";
     demoBtn.textContent = "弯折示例";
     demoBtn.addEventListener("click", function () {
+      state.base = [150, -80, 35];
+      syncBaseInputs();
       commit([40, 60, -100, 70, 15, 20]);
     });
     const viewBtn = document.createElement("button");
     viewBtn.type = "button";
     viewBtn.textContent = "复位视角";
     viewBtn.addEventListener("click", function () {
-      look.set(0, 0, 190);
-      radius = 820;
+      look.set(0, 40, 240);
+      radius = 1280;
       theta = -0.55;
       phi = 1.12;
       updateCamera();
@@ -341,44 +506,59 @@
     panel.appendChild(box);
 
     const hTarget = document.createElement("h2");
-    hTarget.textContent = "目标点 / mm";
+    hTarget.textContent = "目标线段";
     panel.appendChild(hTarget);
-    ["x", "y", "z"].forEach(function (axis, index) {
+    [
+      ["x", "1"],
+      ["y", "1"],
+      ["z", "1"],
+      ["nx", "0.01"],
+      ["ny", "0.01"],
+      ["l", "0.1"],
+    ].forEach(function (item) {
+      const key = item[0];
       const row = document.createElement("div");
       row.className = "target";
       const label = document.createElement("label");
-      label.textContent = axis;
+      label.textContent = key;
       const input = document.createElement("input");
       input.type = "number";
-      input.step = "1";
-      input.value = fmt(state.target[index]);
+      input.step = item[1];
+      input.value = formatSegment(key, segmentNumber(state.segment, key));
       input.addEventListener("change", function () {
-        const next = state.target.slice();
-        next[index] = Number(input.value);
-        arm.setTarget(next);
+        const keys = ["x", "y", "z", "nx", "ny", "l"];
+        const values = keys.map(function (name) {
+          return Number(segmentInputs[name].value);
+        });
+        if (values.some(function (value) { return !Number.isFinite(value); }) || values[5] < 0) {
+          syncSegmentInputs();
+          return;
+        }
+        arm.setSegment(values, state.segment.zSign);
       });
-      targetInputs[index] = input;
+      segmentInputs[key] = input;
       row.append(label, input);
       panel.appendChild(row);
     });
-    const taskRow = document.createElement("div");
-    taskRow.className = "target";
-    const taskLabel = document.createElement("label");
-    taskLabel.textContent = "点";
-    const taskSelect = document.createElement("select");
-    K.TASK_POINTS.forEach(function (name) {
-      const option = document.createElement("option");
-      option.value = name;
-      option.textContent = name;
-      if (name === "pM") option.selected = true;
-      taskSelect.appendChild(option);
+    const nzRow = document.createElement("div");
+    nzRow.className = "target";
+    const nzLabel = document.createElement("label");
+    nzLabel.textContent = "nz";
+    nzReadout = document.createElement("div");
+    nzReadout.textContent = "0.0000";
+    nzRow.append(nzLabel, nzReadout);
+    panel.appendChild(nzRow);
+    const copyRow = document.createElement("div");
+    copyRow.className = "actions";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.textContent = "取当前线段";
+    copyBtn.addEventListener("click", function () {
+      const pose = poseNow();
+      arm.setSegment(K.segmentFromContacts(pose.pL, pose.pR));
     });
-    taskSelect.addEventListener("change", function () {
-      state.task = taskSelect.value;
-      renderPose(K.forward(state.q));
-    });
-    taskRow.append(taskLabel, taskSelect);
-    panel.appendChild(taskRow);
+    copyRow.appendChild(copyBtn);
+    panel.appendChild(copyRow);
     errorNode = document.createElement("div");
     errorNode.className = "error";
     panel.appendChild(errorNode);
@@ -392,24 +572,52 @@
     axisCheck.type = "checkbox";
     axisCheck.addEventListener("change", function () {
       state.showAxes = axisCheck.checked;
-      renderPose(K.forward(state.q));
+      renderPose(poseNow());
     });
     axisRow.append(axisCheck, document.createTextNode("显示关节轴"));
     panel.appendChild(axisRow);
 
-    const hApi = document.createElement("h2");
-    hApi.textContent = "逆运动学调用";
-    panel.appendChild(hApi);
-    const pre = document.createElement("pre");
-    pre.textContent = [
-      "const q = arm.getJoints()",
-      "const s = arm.forward(q)",
-      "const J = arm.jacobian(q, arm.getTaskPoint())",
-      "const e = arm.getTaskError()",
-      "arm.applyDelta(dqDeg)",
-      "arm.setTarget([x, y, z])",
-    ].join("\n");
-    panel.appendChild(pre);
+    const hIk = document.createElement("h2");
+    hIk.textContent = "逆运动学";
+    panel.appendChild(hIk);
+    const methodSelect = document.createElement("select");
+    methodSelect.id = "ik-method";
+    [
+      ["nls", "最小二乘"],
+      ["weighted", "加权雅可比"],
+      ["zerospace", "零空间"],
+      ["sqp", "SQP 静态最优"],
+      ["qp", "QP 实时规划"],
+      ["mpc", "MPC 连续运动"],
+    ].forEach(function (item) {
+      const option = document.createElement("option");
+      option.value = item[0];
+      option.textContent = item[1];
+      methodSelect.appendChild(option);
+    });
+    panel.appendChild(methodSelect);
+    const ikNote = document.createElement("div");
+    ikNote.id = "ik-note";
+    panel.appendChild(ikNote);
+    methodSelect.addEventListener("change", function () {
+      ikNote.textContent = ikNoteFor(methodSelect.value);
+    });
+    ikNote.textContent = ikNoteFor(methodSelect.value);
+    const solveRow = document.createElement("div");
+    solveRow.className = "actions";
+    solveBtn = document.createElement("button");
+    solveBtn.type = "button";
+    solveBtn.className = "primary";
+    solveBtn.textContent = "求解到目标";
+    solveBtn.addEventListener("click", function () {
+      solveIk().catch(function () { /* 失败原因已经写在状态栏 */ });
+    });
+    solveRow.appendChild(solveBtn);
+    panel.appendChild(solveRow);
+    ikStatus = document.createElement("div");
+    ikStatus.id = "ik-status";
+    ikStatus.textContent = "以当前姿态为初值，把左右触点送到这条线段上。";
+    panel.appendChild(ikStatus);
 
     statusNode = document.createElement("div");
     statusNode.id = "status";
@@ -456,6 +664,73 @@
     draw();
   }, { passive: false });
 
+  function ikNoteFor(method) {
+    if (method === "zerospace") return "跟踪这条线段的两端，并在冗余方向上提高触点精度。";
+    if (method === "qp") return "每个周期把两端往线段上送一步，页面连续播放。";
+    if (method === "mpc") return "沿预测轨迹把两端送到这条线段上。";
+    if (method === "sqp") return "把两端和姿态代价解到静态最优，然后直接到位。";
+    if (method === "weighted") return "每步优先少动精度差的自由度，把两端送到线段上。";
+    return "带关节限位的最小二乘，把两端送到线段上。";
+  }
+
+  function applyState(values) {
+    const next = Array.from(values, Number);
+    state.base = K.asBase(next.slice(0, 3));
+    syncBaseInputs();
+    commit(next.slice(3));
+  }
+
+  function playTrajectory(token, rows) {
+    let index = 0;
+    function frame() {
+      if (token !== playToken) return;
+      applyState(rows[index]);
+      index += 1;
+      if (index < rows.length) window.setTimeout(frame, 80);
+    }
+    frame();
+  }
+
+  function solveIk() {
+    const token = ++playToken;
+    const method = document.getElementById("ik-method").value;
+    solveBtn.disabled = true;
+    ikStatus.classList.remove("bad");
+    ikStatus.textContent = "求解中…";
+    return fetch("/api/ik", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        method: method,
+        segment: state.segment.mid.concat(state.segment.nxy, [state.segment.length]),
+        z_sign: state.segment.zSign,
+        state: state.base.concat(state.q),
+      }),
+    }).then(function (response) {
+      return response.json().then(function (data) {
+        if (!response.ok || !data.ok) throw new Error(data.message || "求解失败");
+        return data;
+      });
+    }).then(function (data) {
+      if (token !== playToken) return data;
+      ikStatus.textContent = data.message;
+      ikStatus.classList.toggle("bad", !data.success);
+      if (data.trajectory && data.trajectory.length > 1) playTrajectory(token, data.trajectory);
+      else applyState(data.state);
+      return data;
+    }).catch(function (err) {
+      if (token !== playToken) return;
+      const text = String(err.message || err);
+      ikStatus.textContent = text === "Failed to fetch"
+        ? "连不上求解服务。在项目目录运行 python viewer/ik_server.py 后再打开页面。"
+        : text;
+      ikStatus.classList.add("bad");
+      throw err;
+    }).finally(function () {
+      if (solveBtn) solveBtn.disabled = false;
+    });
+  }
+
   const arm = {
     limits: K.LIMITS_DEG,
     names: K.JOINT_NAMES,
@@ -464,10 +739,16 @@
     transforms: K.transforms,
     detail: K.detail,
     jacobian: function (qDeg, target) {
-      return K.jacobian(qDeg || state.q, target || state.task);
+      return K.jacobianWorld(qDeg || state.q, state.base, target || "pM");
     },
     forward: function (qDeg) {
-      return K.forward(qDeg || state.q);
+      return K.worldPose(qDeg || state.q, state.base);
+    },
+    getChassis: function () {
+      return state.base.slice();
+    },
+    setChassis: function (base) {
+      return commitBase(base);
     },
     getJoints: function () {
       return state.q.slice();
@@ -481,43 +762,64 @@
       });
       return commit(q, options);
     },
-    getTarget: function () {
-      return state.target.slice();
+    getSegment: function () {
+      const ends = K.contactsFromSegment(state.segment);
+      return {
+        coords: state.segment.mid.concat(state.segment.nxy, [state.segment.length]),
+        zSign: state.segment.zSign,
+        direction: ends.direction.slice(),
+        pL: ends.pL,
+        pR: ends.pR,
+      };
     },
-    setTarget: function (xyz) {
-      if (!xyz || xyz.length !== 3) throw new Error("目标点必须是 [x, y, z]，单位 mm");
-      state.target = Array.from(xyz, Number);
-      state.target.forEach(function (value, i) {
-        if (targetInputs[i]) targetInputs[i].value = fmt(value);
+    setSegment: function (coords, zSign) {
+      let mid;
+      let nxy;
+      let length;
+      let sign;
+      if (coords && coords.mid) {
+        mid = coords.mid.slice();
+        nxy = coords.nxy.slice();
+        length = Number(coords.length);
+        sign = coords.zSign;
+      } else {
+        const values = Array.from(coords, Number);
+        if (values.length !== 6) throw new Error("线段必须是 [x, y, z, nx, ny, l]");
+        mid = values.slice(0, 3);
+        nxy = values.slice(3, 5);
+        length = values[5];
+        sign = zSign;
+      }
+      if (valuesInvalid(mid, nxy, length)) throw new Error("线段坐标必须是有限数，长度不能为负");
+      const ends = K.contactsFromSegment({
+        mid: mid,
+        nxy: nxy,
+        length: length,
+        zSign: sign < 0 ? -1 : 1,
       });
-      const pose = K.forward(state.q);
-      renderPose(pose);
-      return pose;
-    },
-    getTaskPoint: function () {
-      return state.task;
-    },
-    setTaskPoint: function (name) {
-      if (K.TASK_POINTS.indexOf(name) < 0) throw new Error("未知目标点 " + name);
-      state.task = name;
-      const select = panel.querySelector("select");
-      if (select) select.value = name;
-      return renderPose(K.forward(state.q));
+      state.segment = {
+        mid: mid.slice(),
+        nxy: [ends.direction[0], ends.direction[1]],
+        length: length,
+        zSign: ends.zSign,
+      };
+      syncSegmentInputs();
+      return renderPose(poseNow());
     },
     getTaskError: function () {
-      const pose = K.forward(state.q);
-      const point = pose[state.task];
-      const error = [
-        state.target[0] - point[0],
-        state.target[1] - point[1],
-        state.target[2] - point[2],
+      const pose = poseNow();
+      const got = K.segmentFromContacts(pose.pL, pose.pR);
+      const ends = K.contactsFromSegment(state.segment);
+      const mid = [
+        got.mid[0] - state.segment.mid[0],
+        got.mid[1] - state.segment.mid[1],
+        got.mid[2] - state.segment.mid[2],
       ];
       return {
-        point: state.task,
-        position: point.slice(),
-        target: state.target.slice(),
-        error: error,
-        norm: Math.hypot(error[0], error[1], error[2]),
+        segment: arm.getSegment(),
+        midpointError: Math.hypot(mid[0], mid[1], mid[2]),
+        pL: ends.pL,
+        pR: ends.pR,
       };
     },
     onChange: function (fn) {
@@ -526,12 +828,18 @@
         listeners.delete(fn);
       };
     },
+    solve: function () {
+      return solveIk();
+    },
   };
 
   buildPanel();
   const check = K.selfCheck();
+  const z0 = check.zeroLeft.map(function (v) {
+    return (Math.round(v * 10) / 10).toFixed(1);
+  }).join(", ");
   statusNode.textContent = check.ok
-    ? "零位左触点 (0, -30, 426.5)，与 model.py 一致"
+    ? "世界系零位左触点 (" + z0 + ")"
     : "运动学自检未通过";
   statusNode.classList.toggle("bad", !check.ok);
   updateCamera();

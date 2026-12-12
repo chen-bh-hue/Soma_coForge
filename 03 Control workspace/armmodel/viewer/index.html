@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>机械臂模型</title>
+  <title>底盘 + 机械臂</title>
   <style>
     :root {
       --bg: #dfe6ee;
@@ -79,7 +79,12 @@
       cursor: pointer;
     }
     button:hover { border-color: var(--accent); color: var(--accent); }
-    .target { display: grid; grid-template-columns: 16px 1fr; gap: 6px; align-items: center; margin-bottom: 6px; }
+    button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+    button.primary:hover { color: white; background: #173e61; }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    #ik-note, #ik-status { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+    #ik-status.bad { color: #a93226; }
+    .target { display: grid; grid-template-columns: 28px 1fr; gap: 6px; align-items: center; margin-bottom: 6px; }
     .error { margin-top: 6px; font-size: 13px; }
     .error b { font-family: Consolas, "Cascadia Mono", monospace; }
     pre {
