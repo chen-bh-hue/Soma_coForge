@@ -1,0 +1,31 @@
+{
+ "session": "2026-12-12-c18",
+ "placement": "s0-K7-06",
+ "view": "v0",
+ "light": "on",
+ "valid_ratio": 0.9021,
+ "n_points": 230948,
+ "table_plane": {
+  "normal": [
+   -0.01373,
+   -0.84378,
+   -0.536514
+  ],
+  "offset_m": 0.371,
+  "residual_mm": 1.724,
+  "n_points": 46973
+ },
+ "pieces": [
+  {
+   "tag_id": 8,
+   "class": "K7",
+   "status": "ok",
+   "mask": "piecemask_t8.png",
+   "area_px": 3630,
+   "visible_px": 3389,
+   "visible_ratio": 0.9336,
+   "n_points_full": 650,
+   "full_cloud": "full_cloud_t8.npz"
+  }
+ ]
+}
