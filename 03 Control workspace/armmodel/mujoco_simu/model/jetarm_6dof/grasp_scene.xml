@@ -1,0 +1,146 @@
+<mujoco model="soma grasp">
+  <include file="scene.xml"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" iterations="40"/>
+  <worldbody>
+    <body name="soma1" pos="0 0 0.02">
+      <freejoint name="soma1_free"/>
+        <body name="soma1_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma1_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.80 0.22 0.18 1"/>
+        </body>
+        <body name="soma1_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma1_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.80 0.22 0.18 1"/>
+        </body>
+        <body name="soma1_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma1_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.80 0.22 0.18 1"/>
+        </body>
+        <body name="soma1_b3" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma1_g3" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.80 0.22 0.18 1"/>
+        </body>
+    </body>
+    <body name="soma2" pos="0 0 0.02">
+      <freejoint name="soma2_free"/>
+        <body name="soma2_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma2_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.90 0.48 0.12 1"/>
+        </body>
+        <body name="soma2_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma2_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.90 0.48 0.12 1"/>
+        </body>
+        <body name="soma2_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma2_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.90 0.48 0.12 1"/>
+        </body>
+        <body name="soma2_b3" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma2_g3" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.90 0.48 0.12 1"/>
+        </body>
+    </body>
+    <body name="soma3" pos="0 0 0.02">
+      <freejoint name="soma3_free"/>
+        <body name="soma3_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma3_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.92 0.78 0.18 1"/>
+        </body>
+        <body name="soma3_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma3_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.92 0.78 0.18 1"/>
+        </body>
+        <body name="soma3_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma3_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.92 0.78 0.18 1"/>
+        </body>
+    </body>
+    <body name="soma4" pos="0 0 0.02">
+      <freejoint name="soma4_free"/>
+        <body name="soma4_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma4_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.25 0.62 0.32 1"/>
+        </body>
+        <body name="soma4_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma4_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.25 0.62 0.32 1"/>
+        </body>
+        <body name="soma4_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma4_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.25 0.62 0.32 1"/>
+        </body>
+        <body name="soma4_b3" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma4_g3" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.25 0.62 0.32 1"/>
+        </body>
+    </body>
+    <body name="soma5" pos="0 0 0.02">
+      <freejoint name="soma5_free"/>
+        <body name="soma5_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma5_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.18 0.62 0.72 1"/>
+        </body>
+        <body name="soma5_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma5_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.18 0.62 0.72 1"/>
+        </body>
+        <body name="soma5_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma5_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.18 0.62 0.72 1"/>
+        </body>
+        <body name="soma5_b3" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma5_g3" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.18 0.62 0.72 1"/>
+        </body>
+    </body>
+    <body name="soma6" pos="0 0 0.02">
+      <freejoint name="soma6_free"/>
+        <body name="soma6_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma6_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.22 0.38 0.78 1"/>
+        </body>
+        <body name="soma6_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma6_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.22 0.38 0.78 1"/>
+        </body>
+        <body name="soma6_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma6_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.22 0.38 0.78 1"/>
+        </body>
+        <body name="soma6_b3" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma6_g3" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.22 0.38 0.78 1"/>
+        </body>
+    </body>
+    <body name="soma7" pos="0 0 0.02">
+      <freejoint name="soma7_free"/>
+        <body name="soma7_b0" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma7_g0" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.55 0.28 0.72 1"/>
+        </body>
+        <body name="soma7_b1" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma7_g1" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.55 0.28 0.72 1"/>
+        </body>
+        <body name="soma7_b2" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma7_g2" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.55 0.28 0.72 1"/>
+        </body>
+        <body name="soma7_b3" pos="0 0 0">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+          <geom name="soma7_g3" type="box" group="1" size="0.01 0.01 0.01" density="0" rgba="0.55 0.28 0.72 1"/>
+        </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="ax" joint="x" kp="400" kv="40"/>
+    <position name="ay" joint="y" kp="400" kv="40"/>
+    <position name="ayaw" joint="yaw" kp="40" kv="4"/>
+    <position name="a1" joint="joint1" kp="40" kv="4"/>
+    <position name="a2" joint="joint2" kp="40" kv="4"/>
+    <position name="a3" joint="joint3" kp="40" kv="4"/>
+    <position name="a4" joint="joint4" kp="40" kv="4"/>
+    <position name="a5" joint="joint5" kp="12" kv="1.2"/>
+    <position name="ag" joint="r_joint" kp="5" kv="0.4" forcerange="-2.5 2.5"/>
+  </actuator>
+</mujoco>

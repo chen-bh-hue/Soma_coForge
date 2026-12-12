@@ -63,6 +63,8 @@ def transforms(q_deg) -> dict[str, np.ndarray]:
             [0.0, 0.0, 0.0, 1.0],
         ]
     )
+    # 机械臂安装时绕 z 转了 +90°，URDF 的局部轴 0 -1 0 落到车体 +X。
+    # q2、q3、q4 绕这条轴。正角与舵机同号，把下一连杆从 +Z 转向 −Y（车尾）。
     T12 = np.array(
         [
             [1.0, 0.0, 0.0, 0.0],
@@ -135,18 +137,18 @@ def fk_detail(q_deg) -> dict:
         c, s = np.cos(a), np.sin(a)
         return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
-    def rx(a: float) -> np.ndarray:
+    def r_x(a: float) -> np.ndarray:
         c, s = np.cos(a), np.sin(a)
         return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
 
     R1 = rz(q1)  # 帧 1 相对 q1 系的 3×3 姿态：q1 绕基座 z 转动
     o0 = np.zeros(3)  # 基座原点，也是 q1 转轴上的一点
     o2 = R1 @ np.array([0.0, 0.0, D1])  # 帧 2 原点，即 q2 的位置：沿帧 1 的 z 平移 D1
-    R2 = R1 @ rx(q2)  # 帧 2 姿态：在 R1 之后再绕 x 转 q2
+    R2 = R1 @ r_x(q2)  # 帧 2 姿态：在 R1 之后再绕 +X 转 q2
     o3 = o2 + R2 @ np.array([0.0, 0.0, A2])  # 帧 3 原点，即 q3 的位置：从 o2 沿帧 2 的 z 走 A2
-    R3 = R2 @ rx(q3)  # 帧 3 姿态：在 R2 之后再绕 x 转 q3
+    R3 = R2 @ r_x(q3)  # 帧 3 姿态：在 R2 之后再绕 +X 转 q3
     o4 = o3 + R3 @ np.array([0.0, 0.0, A3])  # 帧 4 原点，即 q4 的位置：从 o3 沿帧 3 的 z 走 A3
-    R4 = R3 @ rx(q4)  # 帧 4 姿态：在 R3 之后再绕 x 转 q4
+    R4 = R3 @ r_x(q4)  # 帧 4 姿态：在 R3 之后再绕 +X 转 q4
     o5 = o4 + R4 @ np.array([0.0, 0.0, A4])  # 帧 5 原点，即腕点和 q5 的位置：从 o4 沿帧 4 的 z 走 A4
     R5 = R4 @ rz(q5)  # 帧 5 姿态：在 R4 之后再绕 z 转 q5
 
@@ -158,11 +160,12 @@ def fk_detail(q_deg) -> dict:
     pM = o5 + R5 @ np.array([0.0, 0.0, local_z]) #抓取线段中点位置/抓取中心位置
 
     # 轴线方向（q1 系）和轴上一点。T12 = Trans(z,D1) @ Rx(q2)，所以 q2 的轴过帧 2 原点。
+    pos_x = np.array([1.0, 0.0, 0.0])
     axes = {
         "q1": (np.array([0.0, 0.0, 1.0]), o0),
-        "q2": (R1 @ np.array([1.0, 0.0, 0.0]), o2),
-        "q3": (R2 @ np.array([1.0, 0.0, 0.0]), o3),
-        "q4": (R3 @ np.array([1.0, 0.0, 0.0]), o4),
+        "q2": (R1 @ pos_x, o2),
+        "q3": (R2 @ pos_x, o3),
+        "q4": (R3 @ pos_x, o4),
         "q5": (R4 @ np.array([0.0, 0.0, 1.0]), o5),
     }
     return {
@@ -194,7 +197,7 @@ def _rot_z(a: np.ndarray) -> np.ndarray:
     r[..., 2, 2] = 1.0
     return r
 
-# 辅助函数：绕x轴旋转a角度，输出旋转矩阵
+# 辅助函数：绕 +X 旋转 a 角度，输出旋转矩阵。q2、q3、q4 用这条轴。
 def _rot_x(a: np.ndarray) -> np.ndarray:
     c, s = np.cos(a), np.sin(a)
     r = np.zeros(np.shape(a) + (3, 3))
@@ -269,9 +272,10 @@ def position_jacobian_batch(q_deg, target: str = "pL") -> np.ndarray:
     jac = np.zeros((point.shape[0], 3, 6))
     axis_z = np.tile(chain["ez"], (point.shape[0], 1))
     jac[:, :, 0] = np.cross(axis_z, point)
-    jac[:, :, 1] = np.cross(chain["R1"][:, :, 0], point - chain["o2"])
-    jac[:, :, 2] = np.cross(chain["R2"][:, :, 0], point - chain["o3"])
-    jac[:, :, 3] = np.cross(chain["R3"][:, :, 0], point - chain["o4"])
+    pos_x = np.array([1.0, 0.0, 0.0])
+    jac[:, :, 1] = np.cross(chain["R1"] @ pos_x, point - chain["o2"])
+    jac[:, :, 2] = np.cross(chain["R2"] @ pos_x, point - chain["o3"])
+    jac[:, :, 3] = np.cross(chain["R3"] @ pos_x, point - chain["o4"])
     jac[:, :, 4] = np.cross(chain["R4"][:, :, 2], point - chain["o5"])
     if target == "pL":
         jac[:, :, 5] = np.cross(-chain["R5"][:, :, 0], point - chain["c"])

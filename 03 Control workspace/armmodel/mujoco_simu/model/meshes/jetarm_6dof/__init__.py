@@ -1,0 +1,1 @@
+"""JetArm mesh assets."""

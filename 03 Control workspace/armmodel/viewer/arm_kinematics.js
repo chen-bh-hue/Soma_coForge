@@ -282,9 +282,9 @@
       z5: col(R5, 2),
       axes: {
         q1: { axis: [0, 0, 1], origin: o0 },
-        q2: { axis: col(R1, 0), origin: o2 },
-        q3: { axis: col(R2, 0), origin: o3 },
-        q4: { axis: col(R3, 0), origin: o4 },
+        q2: { axis: [R1[0][0], R1[1][0], R1[2][0]], origin: o2 },
+        q3: { axis: [R2[0][0], R2[1][0], R2[2][0]], origin: o3 },
+        q4: { axis: [R3[0][0], R3[1][0], R3[2][0]], origin: o4 },
         q5: { axis: col(R4, 2), origin: o5 },
       },
       chain: [o0, o2, o3, o4, o5, c],

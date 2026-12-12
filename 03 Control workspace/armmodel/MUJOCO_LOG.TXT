@@ -1,0 +1,6 @@
+WARNING Sat Dec 12 23:41:58 2026: Inertia matrix is too close to singular, or the effective-metric solve failed to converge, at DOF 26. Check model. Time = 0.2280.
+
+WARNING Sat Dec 12 23:41:58 2026: Nan, Inf or huge value in QACC at DOF 26. The simulation is unstable. Time = 0.2300.
+
+WARNING Sat Dec 12 23:41:58 2026: Nan, Inf or huge value in QVEL at DOF 26. The simulation is unstable. Time = 0.0660.
+
