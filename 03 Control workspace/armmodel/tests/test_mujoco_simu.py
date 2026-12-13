@@ -1,3 +1,6 @@
+import json
+import socket
+
 import numpy as np
 from pathlib import Path
 import mujoco
@@ -7,6 +10,7 @@ import xml.etree.ElementTree as ET
 from mujoco_simu import Simulation, SomaSimulation, collect_trajectory, training_windows
 from mujoco_simu import grasp
 from mujoco_simu.gym_env import make_soma_goal_env
+from mujoco_simu.main import ServoPublisher, command_sample, servo_degrees
 
 
 def test_soma_observation_rollout_and_windows(tmp_path):
@@ -199,3 +203,32 @@ def test_demo_grasp_lifts_piece():
             break
     assert motion.done
     assert grasp.piece_height(sim.data, sim.index, 4) > grasp.GROUND_Z + 0.05
+
+
+def test_servo_port_streams_chassis_and_joints_each_step():
+    state = np.zeros(9)
+    state[:8] = [1.5, -2.0, 3.0, 10.0, -20.0, 30.0, -40.0, 50.0]
+    assert command_sample(state, grasp.gripper_rad(12.5)) == [
+        1.5, -2.0, 3.0, 10.0, -20.0, 30.0, -40.0, 50.0, 12.5,
+    ]
+    assert servo_degrees(state, grasp.gripper_rad(12.5)) == [10.0, -20.0, 30.0, -40.0, 50.0, 12.5]
+
+    publisher = ServoPublisher("127.0.0.1", 0, 500.0)
+    try:
+        with socket.create_connection(("127.0.0.1", publisher.port), timeout=1.0) as client:
+            client.settimeout(1.0)
+            publisher.submit(command_sample(state, grasp.gripper_rad(12.5)))
+            state[0] = 8.0
+            publisher.submit(command_sample(state, grasp.gripper_rad(12.5)))
+            chunks = b""
+            while chunks.count(b"\n") < 2:
+                chunks += client.recv(512)
+        first, second = (json.loads(line) for line in chunks.splitlines()[:2])
+        assert [first[name] for name in ("x", "y", "yaw", "q1", "q2", "q3", "q4", "q5", "q6")] == [
+            1.5, -2.0, 3.0, 10.0, -20.0, 30.0, -40.0, 50.0, 12.5,
+        ]
+        assert second["x"] == 8.0
+        assert second["n"] == first["n"] + 1
+        publisher.pause()
+    finally:
+        publisher.close()
