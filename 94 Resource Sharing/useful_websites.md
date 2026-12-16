@@ -9,3 +9,5 @@ Transformer：Encoder-Decoder、Attention初步 https://blog.csdn.net/Vessel_Liu
 Attention专讲 https://blog.csdn.net/weixin_43334693/article/details/130189238?spm=1001.2014.3001.5502
 
 【从零设计并训练一个神经网络，你就能真正理解它了-哔哩哔哩】 https://b23.tv/a3eWfjc
+
+【19分钟讲清9大经典神经网络：MLP、CNN、ResNet、U-Net、RNN、Transformer、GNN、GAN、扩散模型｜AI黑箱拆解】 https://www.bilibili.com/video/BV1Xnk8zbEkg/?share_source=copy_web&vd_source=3c0be168275b9471d9f3ff4cde5f8ee9

@@ -1,0 +1,17 @@
+{
+  "dataset": "datasets/training_windows_v1",
+  "seed": 20261214,
+  "device": "auto",
+  "epochs": 20,
+  "batch_size": 64,
+  "workers": 0,
+  "points": 1024,
+  "hidden_dim": 128,
+  "point_dim": 96,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "grad_clip": 1.0,
+  "train_windows": 65536,
+  "validation_windows": 8192,
+  "scale_windows": 2048
+}

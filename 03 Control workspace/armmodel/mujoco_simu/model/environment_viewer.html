@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>物块环境碰撞查看器</title>
+<style>
+  :root {color-scheme:dark;--bg:#11171f;--panel:#17222d;--ink:#f1f5f9;--muted:#a4b7c9;--line:#37495a;
+    --body:#ffb469;--other:#68c9bd;--force:#f78fa2;--env:#a2a9ff;--env-force:#f1df87;
+    --obstacle:#7993aa;--obstacle-force:#90e5fa;--x:#ffb469;--y:#68c9bd;--z:#a2a9ff;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+  main{max-width:1440px;margin:auto;padding:24px}
+  h1{font-size:clamp(1.35rem,3vw,2rem);margin:0}
+  h2{font-size:1rem;margin:0;font-weight:600}
+  p{margin:0}
+  .small{color:var(--muted);font-size:.85rem}
+  .toolbar,.transport,.heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .toolbar{margin:18px 0 12px;align-items:end}
+  label.field{display:grid;gap:4px;min-width:144px}
+  select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);
+    padding:6px 9px;border-radius:7px}
+  button{cursor:pointer}
+  button.primary{background:var(--body);color:#291908;border-color:transparent}
+  :focus-visible{outline:2px solid var(--other);outline-offset:3px}
+  .panels{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+  section{min-width:0;background:var(--panel);border-radius:10px;padding:12px}
+  .heading{justify-content:space-between;min-height:37px}
+  canvas{display:block;width:100%;height:340px}
+  #scene{touch-action:none;cursor:grab}
+  #scene:active{cursor:grabbing}
+  #chart{cursor:crosshair}
+  .transport{margin:14px 0;flex-wrap:nowrap}
+  input[type=range]{flex:1;min-width:35px;accent-color:var(--body)}
+  .readout{font-variant-numeric:tabular-nums}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
+  .legend span::before{content:"";display:inline-block;width:.65em;height:.65em;border-radius:100%;
+    margin-right:.4em;background:var(--swatch)}
+  table{border-collapse:collapse;margin-top:7px;font-variant-numeric:tabular-nums;width:100%}
+  th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  .event{margin-top:14px}
+  @media(max-width:760px){main{padding:12px}.panels{grid-template-columns:1fr}canvas{height:260px}
+    .transport{flex-wrap:wrap}.transport input{flex-basis:68%}}
+</style>
+<main>
+  <h1 id="title">物块环境碰撞</h1>
+  <p id="summary" class="small" aria-live="polite">正在读取轨迹…</p>
+  <div class="toolbar">
+    <label class="field" id="kind-field">环境<select id="kind"></select></label>
+    <label class="field" id="order-field" hidden style="display:none">顺序<select id="order"></select></label>
+    <label class="field">目标物块<select id="asset"></select></label>
+    <label class="field">轨迹<select id="clip"></select></label>
+  </div>
+  <div class="panels">
+    <section>
+      <div class="heading"><h2>三维回放</h2><span class="small">拖动画面旋转视角</span>
+        <button type="button" id="close-view" aria-pressed="false">近景跟随</button></div>
+      <canvas id="scene" role="img" aria-label="物块姿态、飞行路径、环境模型及接触力"></canvas>
+      <div class="legend">
+        <span style="--swatch:var(--body)">目标物块</span>
+        <span id="other-label" style="--swatch:var(--other)">环境对象</span>
+        <span id="force-label" style="--swatch:var(--force)">作用在目标上的接触力</span>
+        <span id="environment-label" style="--swatch:var(--env)" hidden>环境</span>
+        <span id="environment-force-label" style="--swatch:var(--env-force)" hidden>环境接触力</span>
+        <span id="obstacle-label" style="--swatch:var(--obstacle)" hidden>环境模型</span>
+        <span id="obstacle-force-label" style="--swatch:var(--obstacle-force)" hidden>环境接触力</span>
+      </div>
+      <p id="force" class="small readout"></p>
+    </section>
+    <section>
+      <div class="heading"><h2>运动曲线</h2>
+        <select id="metric-gripper" aria-label="夹爪曲线" hidden>
+          <option value="0">夹爪 1</option><option value="1">夹爪 2</option>
+        </select>
+        <select id="metric" aria-label="运动量">
+          <option value="0">线速度</option><option value="1">角速度</option>
+          <option value="2">平均线加速度</option><option value="3">平均角加速度</option>
+        </select>
+      </div>
+      <canvas id="chart" role="img" aria-label="目标物块在世界坐标系下的运动曲线，着色区间表示碰撞事件"></canvas>
+      <p id="metric-value" class="small readout"></p>
+    </section>
+  </div>
+  <div class="transport">
+    <button class="primary" type="button" id="play">播放</button>
+    <button type="button" id="impact">跳到首碰</button>
+    <button type="button" id="environment-impact" hidden>跳到环境碰撞</button>
+    <button type="button" id="relay-env-jump" hidden>环境碰撞</button>
+    <select id="play-rate" aria-label="播放速度" hidden>
+      <option value=".25">0.25×</option><option value=".5">0.5×</option>
+      <option value="1" selected>1×</option><option value="2">2×</option>
+    </select>
+    <input id="time" type="range" min="0" max="1" step="1" value="0" aria-label="播放时间">
+    <output id="clock" class="readout small" for="time"></output>
+  </div>
+  <section class="event">
+    <div class="heading"><h2 id="event-heading">碰撞前后</h2><label>事件 <select id="event"></select></label></div>
+    <p id="event-detail" class="small readout"></p>
+    <table>
+      <thead><tr><th scope="col">目标物块 · 世界系 XYZ</th><th scope="col">事件前</th><th scope="col">事件后</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">线速度 (m/s)</th><td id="v-before"></td><td id="v-after"></td></tr>
+        <tr><th scope="row">角速度 (rad/s)</th><td id="w-before"></td><td id="w-after"></td></tr>
+      </tbody>
+    </table>
+  </section>
+  <p id="error" role="alert" hidden></p>
+</main>
+<script type="application/octet-stream" id="payload">__DATASET_BASE64__</script>
+<script>
+(async () => {
+  const $=id=>document.getElementById(id);
+  const kinds={floor:"地面",wall:"墙面",fixed_block:"固定物块",free_block:"自由物块"};
+  const differentialCases={position_offset:"位置差动",orientation_offset:"姿态差动",
+    combined_offset:"位置与姿态差动",motion_lag:"启动时序差动"};
+  const orders={collision_then_grasp:"先碰撞，再夹持",release_then_collision:"先释放，再碰撞"};
+  const relayOrders={before_first:"首次夹持前",between:"两次夹持之间",after_second:"第二次释放后"};
+  const splits={train:"训练",validation:"验证",test:"测试"};
+  const names={box:"长方体",sphere:"球体",cylinder:"圆柱",soma:"索玛积木",convex:"凸多面体",polyvoxel:"非凸方块组合"};
+  const series=[[15,"m/s",["X","Y","Z"]],[18,"rad/s",["X","Y","Z"]],
+    [21,"m/s²",["X","Y","Z"]],[24,"rad/s²",["X","Y","Z"]],[34,"m",["实际","指令"]],[36,"N",["左指","右指"]],
+    [38,"m",["相对位移"]],[39,"rad",["相对转角"]]];
+  const css=getComputedStyle(document.documentElement);
+  const palette=Object.fromEntries(["ink","muted","line","body","other","force","env","env-force","obstacle","obstacle-force","x","y","z"].map(
+    key=>[key,css.getPropertyValue("--"+key).trim()]));
+  const round=(x,n=3)=>x.toFixed(n);
+  const xyz=a=>a.map(x=>round(x,2)).join("，");
+  try {
+    const packed=Uint8Array.from(atob($("payload").textContent.trim()), c=>c.charCodeAt(0));
+    const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const data=await new Response(stream).json();
+    const scene=$("scene"), chart=$("chart");
+    let clip, index=0, raf=0, running=false, yaw=-.64, pitch=.30, drag, chartSpan, closeView=false;
+    const option=(value,label)=>new Option(label,value);
+    const group=$("kind"), order=$("order"), asset=$("asset"), selector=$("clip"), scrub=$("time"), event=$("event");
+    if(data.grasp){
+      $("title").textContent=document.title=data.relay?(data.mixed?"双夹爪接力与环境碰撞":"双夹爪接力"):
+        data.mixed?"单夹爪与环境碰撞":"单夹爪空中夹持";
+      if(!data.mixed)$("kind-field").style.display="none";
+      $("other-label").textContent="夹爪";
+      $("impact").textContent="跳到夹持";
+      $("event-heading").textContent="夹持与释放前后";
+      $("metric").options[2].textContent="线加速度";
+      $("metric").options[3].textContent="角加速度";
+      $("metric").append(option(4,"指垫开度"),option(5,"双指夹紧力"));
+    }
+    if(data.sustained){
+      $("title").textContent=document.title=data.cooperative?(data.mixed?"双夹爪持续夹持与环境接触":"双夹爪持续协同夹持"):"单夹爪持续夹持";
+      $("event-heading").textContent="动作前后";
+      $("play-rate").hidden=false;
+      $("metric").append(option(6,"物块相对位移"),option(7,"物块相对转角"));
+    }
+    if(data.mixed){
+      if(!data.cooperative){
+        $("order-field").hidden=false;
+        $("order-field").style.display="grid";
+      }
+      $("force-label").textContent="指垫接触力";
+      for(const id of ["environment-label","environment-force-label","environment-impact"])$(id).hidden=false;
+      order.replaceChildren(...Object.entries(data.relay?relayOrders:orders).map(([key,label])=>option(key,label)));
+    }
+    if(data.relay){
+      $("impact").textContent=data.cooperative?"夹爪 1 夹持":"第一次夹持";
+      $("environment-impact").textContent=data.cooperative?"夹爪 2 夹持":"第二次夹持";
+      $("other-label").textContent="夹爪 1";
+      $("force-label").textContent="夹爪 1 接触力";
+      $("environment-label").textContent="夹爪 2";
+      $("environment-force-label").textContent="夹爪 2 接触力";
+      for(const id of ["environment-label","environment-force-label","environment-impact","metric-gripper"])$(id).hidden=false;
+      if(data.mixed)for(const id of ["obstacle-label","obstacle-force-label","relay-env-jump"])$(id).hidden=false;
+    }
+    if(data.differential){
+      $("title").textContent=document.title="双夹爪持续差动夹持";
+      $("kind-field").style.display="grid";
+      group.setAttribute("aria-label","差动情形");
+      $("kind-field").firstChild.textContent="差动情形";
+      $("relay-env-jump").hidden=false;
+      $("relay-env-jump").textContent="跳到差动脉冲";
+      series.push([59,"mm",["指令","实测"]],[61,"°",["指令","实测"]]);
+      $("metric").append(option(8,"两夹爪位置差"),option(9,"两夹爪转角差"));
+    }
+    const categories=data.differential?differentialCases:data.grasp&&!data.mixed?{grip:"夹持"}:kinds;
+    group.replaceChildren(...Object.entries(categories).map(([k,label])=>option(k,label)));
+    const matches=c=>c.kind===group.value&&(!data.mixed||data.cooperative||c.order===order.value);
+    const frictionText=c=>Array.isArray(c.friction)?c.friction.map(v=>v.toFixed(2)).join(" / "):c.friction.toFixed(2);
+    const eventLabel=k=>({grasp:"夹持",release:"释放",impact:"环境碰撞",sustained:"持续接触",
+      grasp1:"夹爪 1 夹持",release1:"夹爪 1 释放",grasp2:"夹爪 2 夹持",release2:"夹爪 2 释放",
+      settle:"减速稳持",translate:"平移",rotate:"转动",translate_and_rotate:"平移并转动",reorient:"换向",
+      differential:"差动换向",touch_environment:"接近并触碰环境",withdraw:"撤离环境",
+      recovery:"恢复共同稳持",...differentialCases})[k];
+    function setKind(){
+      const ids=[...new Set(data.clips.filter(matches).map(c=>c.asset))];
+      asset.replaceChildren(...ids.map(id=>option(id,names[id.split("-")[0]]+" · "+id)));
+      asset.value=ids.includes("soma-001")?"soma-001":ids[0];
+      if(data.differential)$("metric").value=group.value==="orientation_offset"?"9":"8";
+      setAsset();
+    }
+    function setAsset(){
+      selector.replaceChildren(...data.clips.filter(c=>matches(c)&&c.asset===asset.value)
+        .map(c=>option(c.id,c.id.slice(-2)+" · 摩擦 "+frictionText(c))));
+      setClip();
+    }
+    function setClip(){
+      pause();
+      clip=data.clips.find(c=>c.id===selector.value);
+      index=0;
+      scrub.max=clip.frames.length-1;
+      event.replaceChildren(...clip.events.map((e,i)=>option(i,eventLabel(e[2])+" · "+round(e[0])+" s")));
+      $("summary").textContent=data.clips.length+" 条轨迹 · "+splits[clip.split]+"集 · "+clip.id+
+        (clip.other?" · 对象 "+clip.other:"")+" · 摩擦系数 "+frictionText(clip)+
+        (data.cooperative?"":data.relay?" · 第二夹爪起步 "+round(clip.plan2)+" s":
+          data.grasp?" · 计划交会 "+round(clip.plan)+" s":"")+
+        (data.mixed?" · 环境摩擦 "+clip.env_friction.toFixed(2):"")+
+        (data.differential&&clip.lag?" · 启动延迟 "+Math.round(1000*clip.lag)+" ms":"")+
+        (data.sustained?" · 持续夹持 "+round(clip.hold[1]-clip.hold[0],2)+" s"+(clip.flat_pad?" · 平面指垫":""):"");
+      updateEvent();draw();
+    }
+    function updateEvent(){
+      const [start,end,kind,complete,before,after,impulse]=clip.events[Number(event.value)];
+      $("event-detail").textContent=round(start)+" – "+round(end)+" s · "+
+        (/^(grasp|release)/.test(kind)?(kind.startsWith("grasp")?"首次碰触到双指夹持":"张开指令到完全释放"):
+          data.sustained&&kind!=="impact"&&kind!=="sustained"?eventLabel(kind):
+          (kind==="impact"?"碰撞":"持续接触")+(complete?"":"（记录结束时仍未分离）")+
+          " · 冲量 "+Math.hypot(...impulse).toFixed(4)+" N·s");
+      if(kind==="motion_lag"){
+        const leads=clip.pulse_starts.map(([first,second])=>first<second?1:2);
+        $("event-detail").textContent+=" · 第一段夹爪 "+leads[0]+" 先动，第二段夹爪 "+leads[1]+" 先动";
+      }
+      $("v-before").textContent=xyz(before.slice(0,3));$("v-after").textContent=xyz(after.slice(0,3));
+      $("w-before").textContent=xyz(before.slice(3));$("w-after").textContent=xyz(after.slice(3));
+    }
+    function canvas(node){
+      const w=Math.max(1,node.clientWidth),h=Math.max(1,node.clientHeight),dpr=Math.min(2,devicePixelRatio||1);
+      if(node.width!==Math.round(w*dpr)||node.height!==Math.round(h*dpr)){
+        node.width=Math.round(w*dpr);node.height=Math.round(h*dpr);
+      }
+      const ctx=node.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+      return {ctx,w,h};
+    }
+    function line(ctx,points,color,width=1){
+      if(!points.length)return;
+      ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);
+      for(const [x,y] of points.slice(1))ctx.lineTo(x,y);
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+    }
+    function label(ctx,value,x,y,color=palette.muted,align="left"){
+      ctx.fillStyle=color;ctx.font="12px system-ui";ctx.textAlign=align;ctx.fillText(value,x,y);
+    }
+    function rotate([x,y,z],[w,a,b,c]){
+      const dx=2*(b*z-c*y),dy=2*(c*x-a*z),dz=2*(a*y-b*x);
+      return [x+w*dx+b*dz-c*dy,y+w*dy+c*dx-a*dz,z+w*dz+a*dy-b*dx];
+    }
+    function project([x,y,z]){
+      const depth=Math.sin(yaw)*x+Math.cos(yaw)*y;
+      return [Math.cos(yaw)*x-Math.sin(yaw)*y,Math.cos(pitch)*z+Math.sin(pitch)*depth,
+              Math.cos(pitch)*depth-Math.sin(pitch)*z];
+    }
+    function box([x,y,z]){
+      return [[[-x,-y,-z],[x,-y,-z],[x,y,-z],[-x,y,-z],[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]],
+        [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]]];
+    }
+    function worldMesh(mesh,pose){
+      return mesh[0].map(p=>rotate(p,pose.slice(3,7)).map((coord,i)=>coord+pose[i]));
+    }
+    function meshFaces(mesh,pose,map,color,opacity){
+      const points=worldMesh(mesh,pose).map(p=>map(project(p)));
+      return mesh[1].map(face=>{
+        const [a,b,c]=face.map(i=>points[i]);
+        const nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]);
+        const ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+        const nz=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        return {a,b,c,depth:(a[2]+b[2]+c[2])/3,color,opacity,nz,
+          shade:Math.max(0,(-.3*nx-.5*ny+.8*nz)/(Math.hypot(nx,ny,nz)||1))};
+      }).filter(f=>f.nz>0);
+    }
+    function drawScene(){
+      const {ctx,w,h}=canvas(scene);
+      const envOffset=data.cooperative?59:data.relay?55:38;
+      const row=clip.frames[index], target=row.slice(1,8), grip=row.slice(8,15), env=data.mixed?row.slice(envOffset,envOffset+7):grip;
+      const targetMesh=data.meshes[clip.asset];
+      const otherMesh=clip.other?data.meshes[clip.other]:clip.kind==="wall"?box(clip.size):null;
+      const paths=clip.frames.map(f=>f.slice(1,4)), environmentPath=clip.frames.map(f=>data.mixed?f.slice(envOffset,envOffset+3):f.slice(8,11));
+      const area=paths.slice();
+      if(clip.kind==="free_block")area.push(...environmentPath);
+      if(data.grasp)area.push(...clip.frames.map(f=>f.slice(8,11)),...clip.frames.map(f=>f.slice(28,31)),...clip.frames.map(f=>f.slice(31,34)));
+      if(data.relay)area.push(...clip.frames.map(f=>f.slice(38,41)),...clip.frames.map(f=>f.slice(45,48)),...clip.frames.map(f=>f.slice(48,51)));
+      if(otherMesh && clip.kind!=="free_block")area.push(...worldMesh(otherMesh,env));
+      const firstEnv=clip.events.find(e=>e[2]==="impact"||e[2]==="sustained");
+      const first=clip.frames.find(f=>f[0]>=(firstEnv??clip.events[0])[0]-1e-7);
+      const [gx,gy]=first.slice(1,3);
+      if(clip.kind==="floor")area.push([gx,gy,env[2]]);
+      const view=area.map(project);
+      const ext=[0,1].map(i=>[Math.min(...view.map(p=>p[i]))-.08,Math.max(...view.map(p=>p[i]))+.08]);
+      const frameScale=Math.min((w-26)/Math.max(.22,ext[0][1]-ext[0][0]),(h-32)/Math.max(.22,ext[1][1]-ext[1][0]));
+      const scale=closeView?Math.min(w,h)/.48:frameScale;
+      const pos=project(target.slice(0,3));
+      const cx=closeView?pos[0]:(ext[0][0]+ext[0][1])/2;
+      const cy=closeView?pos[1]:(ext[1][0]+ext[1][1])/2;
+      const map=([x,y,z])=>[w/2+(x-cx)*scale,h/2-(y-cy)*scale,z*scale];
+      const screen=p=>map(project(p));
+      if(clip.kind==="floor"){
+        for(let i=-4;i<=4;i++){
+          const d=.16*i;
+          line(ctx,[[gx-.64,gy+d,env[2]],[gx+.64,gy+d,env[2]]].map(screen),palette.line);
+          line(ctx,[[gx+d,gy-.64,env[2]],[gx+d,gy+.64,env[2]]].map(screen),palette.line);
+        }
+      }
+      if(clip.kind==="free_block"){
+        ctx.globalAlpha=.6;line(ctx,environmentPath.map(screen),palette.other,1);ctx.globalAlpha=1;
+      }
+      line(ctx,paths.map(screen),palette.line,2);
+      line(ctx,paths.slice(0,index+1).map(screen),palette.body,2);
+      const faces=meshFaces(targetMesh,target,map,palette.body,1);
+      if(otherMesh)faces.push(...meshFaces(otherMesh,env,map,data.relay?palette.obstacle:data.mixed?palette.env:palette.other,clip.kind==="wall"?.3:.85));
+      function drawGripper(pose,tipOffset,opening,color){
+        const q=pose.slice(3);
+        const railWidth=data.cooperative?.0073:.017;
+        faces.push(...meshFaces(box([railWidth,opening/2+clip.radius+.012,.009]),pose,map,color,1));
+        for(let i=0;i<2;i++){
+          const sign=i===0?1:-1;
+          const displacement=rotate([0,clip.radius*sign,0],q);
+          const tip=row.slice(tipOffset+3*i,tipOffset+3*(i+1));
+          const pad=tip.map((x,j)=>x+displacement[j]);
+          const height=rotate([0,0,clip.finger/2],q);
+          const shaft=pad.map((x,j)=>x+height[j]);
+          const shaftWidth=data.cooperative?.0035:.0045;
+          faces.push(...meshFaces(box([shaftWidth,shaftWidth,clip.finger/2-.006]),[...shaft,...q],map,color,1));
+          const padSize=clip.flat_pad?clip.pad_size:[clip.radius,clip.radius,clip.radius];
+          faces.push(...meshFaces(box(padSize),[...pad,...q],map,color,1));
+        }
+      }
+      if(data.grasp)drawGripper(grip,28,data.relay?clip.openings[0]:clip.opening,palette.other);
+      if(data.relay)drawGripper(row.slice(38,45),45,clip.openings[1],palette.env);
+      faces.sort((a,b)=>a.depth-b.depth);
+      for(const f of faces){
+        ctx.beginPath();ctx.moveTo(f.a[0],f.a[1]);ctx.lineTo(f.b[0],f.b[1]);ctx.lineTo(f.c[0],f.c[1]);ctx.closePath();
+        ctx.fillStyle=f.color;ctx.globalAlpha=f.opacity;ctx.fill();
+        ctx.fillStyle="#091018";ctx.globalAlpha=f.opacity*.6*(1-f.shade);ctx.fill();ctx.globalAlpha=1;
+      }
+      const arrows=row[27];
+      for(const arrow of arrows){
+        const start=screen(arrow.slice(0,3)), f=arrow.slice(3,6), magnitude=Math.hypot(...f);
+        if(!magnitude)continue;
+        const amount=Math.min(.24,.015+.026*Math.log1p(magnitude));
+        const end=screen(arrow.slice(0,3).map((p,j)=>p+f[j]*amount/magnitude));
+        const arrowColor=data.relay&&data.mixed&&arrow[7]===-1?palette["obstacle-force"]:
+          (data.mixed||data.relay)&&arrow[7]===1?palette["env-force"]:palette.force;
+        line(ctx,[start,end],arrowColor,2);
+        const a=Math.atan2(end[1]-start[1],end[0]-start[0]);
+        line(ctx,[[end[0]-7*Math.cos(a-.5),end[1]-7*Math.sin(a-.5)],end,
+          [end[0]-7*Math.cos(a+.5),end[1]-7*Math.sin(a+.5)]],arrowColor,2);
+        ctx.fillStyle=arrowColor;ctx.beginPath();ctx.arc(start[0],start[1],3,0,2*Math.PI);ctx.fill();
+      }
+      $("force").textContent=arrows.length?"邻近子步 "+round(arrows[0][6],4)+" s · "+
+        (data.relay?(arrows[0][7]===-1?"环境 · ":"夹爪 "+(arrows[0][7]+1)+" · "):
+          data.mixed?(arrows[0][7]===1?"环境":"指垫"):"")+"最大单点力 "+
+        Math.hypot(...arrows[0].slice(3,6)).toFixed(2)+" N":"当前预览帧没有接触力箭头";
+      if(data.cooperative&&arrows.length)
+        $("force").textContent=(data.mixed?[0,1,-1]:[0,1]).map(i=>{
+          const group=arrows.filter(arrow=>arrow[7]===i);
+          return (i===-1?"环境":"夹爪 "+(i+1))+" · "+(group.length?Math.max(...group.map(a=>Math.hypot(...a.slice(3,6)))).toFixed(2)+" N":"该子步无力");
+        }).join("　");
+    }
+    function drawChart(){
+      const {ctx,w,h}=canvas(chart);
+      let [col,unit,labels]=series[Number($("metric").value)];
+      const second=$("metric-gripper").value==="1";
+      if(col<59){
+        if(data.cooperative&&col>=38)col=55+(col-38)+(second?2:0);
+        else if(data.relay&&col>=34&&second)col+=17;
+      }
+      $("metric-gripper").disabled=col>=59;
+      const curves=labels.map((_,i)=>clip.frames.map(f=>f[col+i]));
+      let low=Math.min(0,...curves.flat()),high=Math.max(0,...curves.flat());
+      if(high-low<.01){high+=.01;low-=.01;}
+      const left=49,right=w-15,top=25,bottom=h-37,last=clip.frames.at(-1)[0];
+      const x=t=>left+(right-left)*t/last, y=v=>bottom-(bottom-top)*(v-low)/(high-low);
+      chartSpan=[left,right,last];
+      for(const [i,[start,end]] of (data.relay?clip.holds:data.grasp?[clip.hold]:clip.events).entries()){
+        ctx.fillStyle=data.relay&&i===1?palette["env-force"]:palette.force;ctx.globalAlpha=.12;
+        ctx.fillRect(x(start),top,Math.max(1,x(end)-x(start)),bottom-top);ctx.globalAlpha=1;
+      }
+      if(data.mixed)for(const [start,end,kind] of clip.events){
+        if(kind!=="impact"&&kind!=="sustained")continue;
+        ctx.fillStyle=data.relay?palette["obstacle-force"]:palette["env-force"];ctx.globalAlpha=.18;
+        ctx.fillRect(x(start),top,Math.max(1,x(end)-x(start)),bottom-top);ctx.globalAlpha=1;
+      }
+      if(data.sustained)for(const item of clip.events.slice(1)){
+        line(ctx,[[x(item[0]),top],[x(item[0]),bottom]],palette.line);
+      }
+      if(data.differential&&clip.lag){
+        for(const starts of clip.pulse_starts){
+          for(const [i,start] of starts.entries()){
+            const marker=x(start);
+            line(ctx,[[marker,top],[marker,top+8]],i?palette.env:palette.other,2);
+          }
+        }
+      }
+      for(let i=0;i<5;i++){
+        const tick=low+i*(high-low)/4,row=y(tick);
+        line(ctx,[[left,row],[right,row]],palette.line);
+        label(ctx,Number(tick.toPrecision(3)).toString(),left-5,row+4,palette.muted,"right");
+        label(ctx,(last*i/4).toFixed(2),x(last*i/4),bottom+17,palette.muted,"center");
+      }
+      label(ctx,unit,left,16);label(ctx,"时间 / s",(left+right)/2,h-3,palette.muted,"center");
+      const colors=[palette.x,palette.y,palette.z];
+      for(let i=0;i<curves.length;i++){
+        ctx.setLineDash(i===1?[6,3]:i===2?[2,3]:[]);
+        line(ctx,curves[i].map((v,j)=>[x(clip.frames[j][0]),y(v)]),colors[i],1.7);
+        ctx.setLineDash([]);
+        const marker=right-(labels.length===2?106:84)+i*(labels.length===2?53:28);
+        line(ctx,[[marker,12],[marker+10,12]],colors[i],2);label(ctx,labels[i],marker+12,16);
+      }
+      const xc=x(clip.frames[index][0]);
+      line(ctx,[[xc,top],[xc,bottom]],palette.ink);
+      for(let i=0;i<curves.length;i++){
+        ctx.beginPath();ctx.arc(xc,y(curves[i][index]),3,0,2*Math.PI);ctx.fillStyle=colors[i];ctx.fill();
+      }
+      $("metric-value").textContent=curves.map((s,i)=>labels[i]+" "+s[index].toFixed(data.grasp&&col===34?3:2)).join("　")+" "+unit;
+    }
+    function draw(){
+      drawScene();drawChart();scrub.value=index;
+      $("clock").textContent=round(clip.frames[index][0])+" / "+round(clip.frames.at(-1)[0])+" s";
+    }
+    function nearest(t){
+      const next=clip.frames.findIndex(f=>f[0]>=t-1e-8);
+      return next<0?clip.frames.length-1:next;
+    }
+    function pause(){cancelAnimationFrame(raf);running=false;$("play").textContent="播放";}
+    function seek(i){pause();index=i;draw();}
+    group.onchange=setKind;order.onchange=setKind;asset.onchange=setAsset;selector.onchange=setClip;
+    scrub.oninput=()=>seek(Number(scrub.value));
+    $("metric").onchange=drawChart;
+    $("metric-gripper").onchange=drawChart;
+    $("close-view").onclick=()=>{
+      closeView=!closeView;$("close-view").setAttribute("aria-pressed",String(closeView));
+      $("close-view").textContent=closeView?"显示全轨迹":"近景跟随";drawScene();
+    };
+    event.onchange=()=>{updateEvent();seek(nearest(clip.events[Number(event.value)][0]));};
+    function jump(i){event.value=i;updateEvent();seek(nearest(clip.events[i][0]));}
+    $("impact").onclick=()=>jump(data.grasp?clip.events.findIndex(e=>e[2]===(data.relay?"grasp1":"grasp")):0);
+    $("environment-impact").onclick=()=>jump(clip.events.findIndex(e=>data.relay?e[2]==="grasp2":!["grasp","release"].includes(e[2])));
+    $("relay-env-jump").onclick=()=>{
+      if(data.differential){
+        jump(clip.events.findIndex(e=>e[2]===clip.kind));
+        seek(nearest(Math.min(...clip.pulse_peaks[0])));
+      }else{
+        jump(clip.events.findIndex(e=>data.cooperative?
+          e[2]==="impact"||e[2]==="sustained":e[7]==={before_first:0,between:1,after_second:2}[clip.order]));
+      }
+    };
+    $("play").onclick=()=>{
+      if(running){pause();return;}
+      if(index===clip.frames.length-1)index=0;
+      const start=performance.now(), base=clip.frames[index][0];
+      running=true;$("play").textContent="暂停";
+      function tick(now){
+        const speed=data.sustained?Number($("play-rate").value):.2;
+        const i=nearest(base+(now-start)*.001*speed);
+        if(i!==index){index=i;draw();}
+        if(index<clip.frames.length-1)raf=requestAnimationFrame(tick);else pause();
+      }
+      raf=requestAnimationFrame(tick);
+    };
+    scene.onpointerdown=e=>{drag=[e.clientX,e.clientY];scene.setPointerCapture(e.pointerId);};
+    scene.onpointermove=e=>{
+      if(!drag)return;
+      yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(-1.2,Math.min(1.2,pitch+(e.clientY-drag[1])*.007));
+      drag=[e.clientX,e.clientY];drawScene();
+    };
+    for(const name of ["pointerup","pointercancel","lostpointercapture"])
+      scene.addEventListener(name,()=>{drag=null;});
+    chart.onclick=e=>{
+      const [l,r,last]=chartSpan,x=e.clientX-chart.getBoundingClientRect().left;
+      if(x>=l&&x<=r)seek(nearest(last*(x-l)/(r-l)));
+    };
+    setKind();
+    new ResizeObserver(draw).observe(document.querySelector(".panels"));
+  } catch(error) {
+    $("summary").textContent="无法打开查看器数据";
+    $("error").hidden=false;$("error").textContent=error.message;
+  }
+})();
+</script>
+</html>

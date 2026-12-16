@@ -4,3 +4,16 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+/datasets/free_flight_*/
+/datasets/environment_collision_*/
+/datasets/single_gripper_*/
+/datasets/gripper_environment_*/
+/datasets/two_gripper_relay_*/
+/datasets/two_gripper_environment_*/
+/datasets/sustained_grasp_*/
+/datasets/cooperative_grasp_*/
+/datasets/cooperative_environment_*/
+/datasets/cooperative_differential_*/
+/datasets/catalog/
+/datasets/asset_point_clouds_*/
+/datasets/training_windows_*/

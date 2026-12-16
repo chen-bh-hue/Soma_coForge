@@ -1,0 +1,6 @@
+-e .
+--extra-index-url https://download.pytorch.org/whl/cu132
+torch==2.15.0+cu132
+jupyterlab>=4
+ipykernel>=6
+matplotlib>=3.8

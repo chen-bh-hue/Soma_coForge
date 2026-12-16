@@ -20,5 +20,5 @@ packages = ["mujoco_simu", "mujoco_simu.model", "mujoco_simu.model.jetarm_6dof",
 include-package-data = true
 
 [tool.setuptools.package-data]
-mujoco_simu = ["model/jetarm_6dof/*.xml", "model/jetarm_6dof/*.urdf", "model/meshes/*",
+mujoco_simu = ["model/*.xml", "model/*.html", "model/jetarm_6dof/*.xml", "model/jetarm_6dof/*.urdf", "model/meshes/*",
                "model/meshes/jetarm_6dof/*", "model/meshes/gripper/*"]

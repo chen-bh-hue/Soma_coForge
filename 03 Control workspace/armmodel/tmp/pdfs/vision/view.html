@@ -1,0 +1,410 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>腕相机局部观测下的刚体动力学世界模型</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:10.6pt/1.68 "Microsoft YaHei";color:#203547;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+section{width:210mm;height:296.7mm;padding:13mm 17mm;position:relative;break-after:page}
+section:last-of-type{break-after:auto}
+header,footer{font:bold 9pt Arial,"Microsoft YaHei";color:#11766e;letter-spacing:1px;border-bottom:1.6pt solid;padding-bottom:9px}
+footer{position:absolute;bottom:11mm;left:17mm;right:17mm;color:#546879;border:0;border-top:1px solid #c5d7d8;padding-top:9px}
+span{float:right}
+h1{font-size:20pt;line-height:1.32;margin:6mm 0 4mm;color:#10324a}
+h2{font-size:13pt;margin:5mm 0 2mm;color:#086e68}
+p{margin:2.6mm 0;text-align:justify}
+table{width:100%;border-collapse:collapse;font-size:9.6pt;line-height:1.55}
+th,td{padding:6px 9px;border-bottom:1px solid #dae5ea;text-align:left}
+th{background:#163a50;color:white}tr:nth-child(even){background:#f1f6f8}
+td:first-child{white-space:nowrap;font-weight:bold}
+blockquote{background:#e6f5f1;margin:4mm 0;padding:2mm 4mm;border-left:3pt solid #139681}
+blockquote p{margin:0}strong{color:#103d54}
+math{font-family:"Cambria Math";font-size:1.08em}math[display=block]{margin:3mm auto;color:#094e5c}
+ol,ul{padding-left:1.5em;margin:2mm 0}li{margin-bottom:2mm}ul{font-size:9.4pt}a{color:#066e76}
+</style><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main><h1 id="腕相机局部观测下的刚体动力学世界模型">腕相机局部观测下的刚体动力学世界模型</h1>
+<p><strong>多夹爪交互与非稳态抓取 · 技术方案 v1.0 · 2026 年 12 月 16 日</strong></p>
+<p>机器人从腕相机看到一个正在飞行的积木。手指闭合后，积木的一部分被挡住。此时如果左爪松开、右爪继续转动，积木在接下来 25 ms 内会滑动、转动，还是脱离夹爪？这份方案围绕这一预测任务设计模型、数据和评测。</p>
+<blockquote>
+<p>每次只输入新到达的局部 RGB-D、机器人反馈和当时已知的控制计划。模型在内部保存历史信息，按 5 ms 步长输出未来 5 帧的状态增量、接触概率和不确定性。</p>
+</blockquote>
+<h2 id="系统如何运行">系统如何运行</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>阶段</th>
+<th>模块</th>
+<th>交给下一阶段的信息</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01 观测</td>
+<td>腕相机与机器人编码器</td>
+<td>带时间戳的局部表面、指尖运动与可信度</td>
+</tr>
+<tr>
+<td>02 估计</td>
+<td>递归滤波与几何记忆</td>
+<td>刚体状态、可见区域、物理属性分布</td>
+</tr>
+<tr>
+<td>03 交互</td>
+<td>动态接触图</td>
+<td>各指尖和环境对目标的作用及发生时间</td>
+</tr>
+<tr>
+<td>04 推演</td>
+<td>刚体积分器</td>
+<td>五个未来时刻的位姿、速度和加速度</td>
+</tr>
+<tr>
+<td>05 更新</td>
+<td>新观测校正</td>
+<td>将实际观测与预测的差异反馈到记忆</td>
+</tr>
+</tbody>
+</table>
+<h2 id="设计取舍">设计取舍</h2>
+<p><strong>局部观测保留历史。</strong> 同一帧画面可能对应方向相反的运动。首次看到目标时，模型应给出较大的速度不确定性。后续观测逐步缩小范围，遮挡期间靠动力学短时外推。</p>
+<p><strong>把可验证的物理规律写入计算过程。</strong> 网络估计接触和未知参数，积分器负责动量与姿态更新。这样可以分别检查视觉误差、接触误差和离散积分误差。</p>
+<p><strong>先验证动力学，再接入视觉。</strong> 保留现有完整状态模型作对照。首轮分别验证冲量积分和腕相机视野，两个实验都通过后再联合训练。</p>
+<p>本文件为设计方案。现有数据覆盖 47 个物块、4,700 条轨迹和 0 至 2 只夹爪。对更多夹爪、任意新形状及真实硬件的泛化能力仍需独立验证。</p>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>01　/　07</span></footer></section><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main>
+<h1 id="输入输出与时间对齐">01　输入、输出与时间对齐</h1>
+<p>每个控制周期处理一组时间戳不晚于当前时刻的观测。相机可以缺帧，机器人状态可以更频繁更新。每个传感器都保留有效掩码与数据年龄。</p>
+<h2 id="在线接口">在线接口</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>输入</th>
+<th>形状或内容</th>
+<th>处理约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RGB、深度、有效掩码</td>
+<td>每相机 H × W × 3、H × W、H × W</td>
+<td>深度用米，缺测值不代表零距离</td>
+</tr>
+<tr>
+<td>相机标定与时间</td>
+<td>内参 3 × 3、外参 4 × 4、曝光与到达时间</td>
+<td>按曝光时刻插值机器人位姿</td>
+</tr>
+<tr>
+<td>目标指定</td>
+<td>初始框、掩码或任务对象标识</td>
+<td>后续由跟踪器维护身份</td>
+</tr>
+<tr>
+<td>夹爪反馈</td>
+<td>每爪两指坐标、姿态、开度和运动量</td>
+<td>编码器与正运动学，电流或力可选</td>
+</tr>
+<tr>
+<td>控制计划</td>
+<td>5 × G × A，指令有效掩码</td>
+<td>G 为夹爪数，A 为单爪控制维度</td>
+</tr>
+<tr>
+<td>已知先验</td>
+<td>重力、可选的目标局部模型</td>
+<td>未知物体模式禁用完整模型</td>
+</tr>
+</tbody>
+</table>
+<p><strong>禁止泄露未来。</strong> 实际执行后的指尖轨迹、接触力、未来图像和反馈控制结果均不得回填为控制计划。若旧数据无法证明某段计划在预测时已经生成，就用动作缺失掩码训练历史条件模型。</p>
+<h2 id="坐标及标签">坐标及标签</h2>
+<p>在线计算优先采用固定机器人基座系。多臂系统先做基座外参标定。每次预测冻结参考系，避免随腕相机转动引入虚假加速度。旧数据以当前物体坐标系为锚点，训练时可以用真值转换标签，学生网络不能读取真实锚点位姿。</p>
+<table>
+<thead>
+<tr>
+<th>单条输出</th>
+<th>每个时距的分量</th>
+<th>单位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位置与旋转增量</td>
+<td>3 维位移、3 维相对旋转向量</td>
+<td>m、rad</td>
+</tr>
+<tr>
+<td>速度增量</td>
+<td>线速度 3 维、角速度 3 维</td>
+<td>m/s、rad/s</td>
+</tr>
+<tr>
+<td>加速度增量</td>
+<td>线加速度 3 维、角加速度 3 维</td>
+<td>m/s²、rad/s²</td>
+</tr>
+</tbody>
+</table>
+<p>沿用 <strong>[5, 18]</strong> 接口，时距为 5、10、15、20、25 ms。每项均相对当前时刻计算。加速度取相邻速度的后向差分，再减当前加速度。额外输出当前估计状态、接触置信度与未来绝对状态，便于测量端到端误差。</p>
+<blockquote>
+<p>现有 20 帧历史覆盖 95 ms。训练递归模型时用连续片段预热记忆，按轨迹重置。在线调用只传新增观测，缺图时不重复融合旧帧。</p>
+</blockquote>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>02　/　07</span></footer></section><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main>
+<h1 id="视觉编码与递归状态估计">02　视觉编码与递归状态估计</h1>
+<h2 id="从单帧深度到局部几何">从单帧深度到局部几何</h2>
+<p>首版用 MobileNetV3-Small 提取彩色图像特征，用轻量 PointNet++ 编码局部三维邻域。按标定将有效深度反投影到三维，在对应像素取视觉特征，附加表面法向、深度置信度与观测时间。</p>
+<p>先试用 320 × 240 分辨率，每帧保留 2,048 至 4,096 点，分两级降采样至 512 和 128 个几何中心，特征维度取 128。指尖附近、目标棱角和预测扫掠区域加密采样，同时保留均匀采样点以发现新障碍物。</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>记忆内容</th>
+<th>保存位置</th>
+<th>更新原则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目标表面</td>
+<td>跟随目标的局部坐标系</td>
+<td>按估计位姿融合，跟踪置信度低时暂停写入</td>
+</tr>
+<tr>
+<td>静态表面</td>
+<td>统一基座系</td>
+<td>记录可见表面、已观测自由空间与未知区域</td>
+</tr>
+<tr>
+<td>运动邻体</td>
+<td>各自的跟踪坐标系</td>
+<td>单独估计速度与身份，避免留下运动拖影</td>
+</tr>
+<tr>
+<td>物理属性</td>
+<td>每个物体与接触对</td>
+<td>按交互证据缓慢更新，保留参数不确定性</td>
+</tr>
+</tbody>
+</table>
+<h2 id="先预测再用视觉校正">先预测，再用视觉校正</h2>
+<p>用显式状态 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mi>p</mi><mo>,</mo><mi>R</mi><mo>,</mo><mi>v</mi><mo>,</mo><mi>ω</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s=(p,R,v,\omega)</annotation></semantics></math> 描述质心位置、姿态、线速度和角速度。GRU 保存无法直接测得的接触历史与遮挡信息。每次到达新图像时，依据状态残差、可见比例和深度质量调整校正幅度。</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>s</mi><mi>t</mi><mo>−</mo></msubsup><mo>=</mo><msub><mi>f</mi><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>,</mo><msub><mi>u</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="2.0em"></mspace><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>t</mi></msub><mo>,</mo><msub><mi>h</mi><mi>t</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mi>f</mi><mrow><mi mathvariant="normal">u</mi><mi mathvariant="normal">p</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msubsup><mi>s</mi><mi>t</mi><mo>−</mo></msubsup><mo>,</mo><msub><mi>z</mi><mi>t</mi></msub><mo>,</mo><msub><mi>h</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">
+s_t^- = f_{\mathrm{phys}}(s_{t-1},u_{t-1}), \qquad
+(s_t,h_t)=f_{\mathrm{update}}(s_t^-,z_t,h_{t-1})
+</annotation></semantics></math></p>
+<p>图像延迟到达时，回到曝光时刻的缓存状态完成校正，再按已执行的动作推进到当前时间。缓存长度按实测延迟分布设置，超过缓存的图像单独计数。试算多个未来动作时复制当前记忆，不能用假设轨迹覆盖在线状态。</p>
+<h2 id="已知与未知物体共用动力学模块">已知与未知物体共用动力学模块</h2>
+<p>已知物体可额外编码预扫描点云，未知物体只融合可见表面。训练时随机屏蔽几何先验并分别报告两种模式。对球、圆柱等对称形状，按等价姿态计算视觉误差，无法由外观恢复的自转分量应保留不确定性。</p>
+<blockquote>
+<p>遮挡期间扩大估计区间。若目标身份丢失，输出跟踪失效标志并重新定位。对从未观测的背面和障碍物，保留多种几何或接触假设。</p>
+</blockquote>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>03　/　07</span></footer></section><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main>
+<h1 id="多夹爪交互与接触约束">03　多夹爪交互与接触约束</h1>
+<h2 id="如何建立动态接触图">如何建立动态接触图</h2>
+<p>图中显式区分目标刚体、每只夹爪的基座、左右指尖、其他运动刚体和局部环境表面。每类关系共享网络权重，对同类邻居求和聚合。交换两个夹爪编号时，总体预测应该保持一致，各爪输出随编号交换。</p>
+<div style="display:grid;grid-template-columns:2fr 1fr 2fr 1fr 2fr;text-align:center;align-items:center;gap:6px;padding:10px 20px;color:#086e68;font-weight:bold;background:#f1f6f8"><div>夹爪 A 双指<br>夹爪 B 双指</div><div>↘<br>↗</div><div style="background:#116b70;color:white;padding:10px">目标刚体</div><div>↗ ↙<br>↘ ↖</div><div>环境表面<br>运动邻体</div></div>
+<p>根据相对速度、几何间隙和定位误差建立未来扫掠范围内的候选边。物体以 4 m/s 运动时，5 ms 内能前进 20 mm。若只给已经接触的表面建边，就会漏掉即将发生的高速碰撞。</p>
+<table>
+<thead>
+<tr>
+<th>边上信息</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>表面间隙、法向、接触位置和观测置信度</td>
+<td>判断可能的接触方向与力臂</td>
+</tr>
+<tr>
+<td>接触点相对速度、相对角速度</td>
+<td>区分靠近、分离、滑动与滚动</td>
+</tr>
+<tr>
+<td>指尖运动、动作计划、物理属性估计</td>
+<td>区分主动施力、被动碰撞和持续夹持</td>
+</tr>
+<tr>
+<td>近期接触记忆、可见性</td>
+<td>维持遮挡中的接触假设，允许释放</td>
+</tr>
+</tbody>
+</table>
+<p>用 2 至 3 轮消息传递交流不同接触的作用。接触点速度按 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>v</mi><mi>c</mi></msub><mo>=</mo><mi>v</mi><mo>+</mo><mi>ω</mi><mo>×</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">v_c=v+\omega\times r</annotation></semantics></math> 计算，双方在同一位置求差。输出每个区间的接触概率、接触点、法向、法向和切向冲量、局部角冲量、发生时间与不确定性。</p>
+<h2 id="约束施加在哪一层">约束施加在哪一层</h2>
+<p>在法向可靠的局部接触坐标系中，令 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math> 和二维向量 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math> 为网络输出，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>μ</mi><annotation encoding="application/x-tex">\mu</annotation></semantics></math> 为非负摩擦系数。激活接触时，可使用下式限制冲量。</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mi>n</mi></msub><mo>=</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">p</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">s</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>J</mi><mi>t</mi></msub><mo>=</mo><mi>μ</mi><msub><mi>J</mi><mi>n</mi></msub><mfrac><mi>u</mi><msqrt><mrow><mn>1</mn><mo>+</mo><msup><mrow><mo stretchy="true" form="prefix">‖</mo><mi>u</mi><mo stretchy="true" form="postfix">‖</mo></mrow><mn>2</mn></msup></mrow></msqrt></mfrac></mrow><annotation encoding="application/x-tex">
+J_n=\mathrm{softplus}(a), \qquad
+J_t=\mu J_n\frac{u}{\sqrt{1+\lVert u\rVert^2}}
+</annotation></semantics></math></p>
+<p>未激活的接触分支输出零冲量。单次局部接触可约束法向非负、切向幅值不超过摩擦锥。左右指尖法向可能相反，因此按来源聚合后的合冲量只做监督。滑动耗散、非穿透和互补条件先按几何可信度加入软约束。</p>
+<blockquote>
+<p>两个自由刚体共享同一接触点和大小相等、方向相反的冲量，分别按各自质心计算力矩。固定墙面和受控夹爪允许外界做功，不能强制目标物体机械能恒定。</p>
+</blockquote>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>04　/　07</span></footer></section><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main>
+<h1 id="刚体积分与参数辨识">04　刚体积分与参数辨识</h1>
+<h2 id="用冲量推进五个时间区间">用冲量推进五个时间区间</h2>
+<p>取步长 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>=</mo><mn>0.005</mn></mrow><annotation encoding="application/x-tex">\Delta t=0.005</annotation></semantics></math> s。在固定惯性系中，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mi>i</mi></msub><annotation encoding="application/x-tex">J_i</annotation></semantics></math> 为第 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>i</mi><annotation encoding="application/x-tex">i</annotation></semantics></math> 个接触对目标施加的世界系冲量，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>r</mi><mi>i</mi></msub><annotation encoding="application/x-tex">r_i</annotation></semantics></math> 从目标质心指向接触点，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>K</mi><mi>i</mi></msub><annotation encoding="application/x-tex">K_i</annotation></semantics></math> 为接触点处的局部角冲量。重力单独计算，其他外力和外力矩分别记为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mi>e</mi></msub><mo>,</mo><msub><mi>K</mi><mi>e</mi></msub></mrow><annotation encoding="application/x-tex">J_e,K_e</annotation></semantics></math>。</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>v</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>v</mi><mi>k</mi></msub><mo>+</mo><mi>g</mi><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>+</mo><mfrac><mrow><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>J</mi><mi>i</mi></msub><mo>+</mo><msub><mi>J</mi><mi>e</mi></msub></mrow><mi>m</mi></mfrac></mrow><annotation encoding="application/x-tex">
+v_{k+1}=v_k+g\Delta t+\frac{\sum_i J_i+J_e}{m}
+</annotation></semantics></math></p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>L</mi><mi>k</mi></msub><mo>+</mo><munder><mo>∑</mo><mi>i</mi></munder><mo stretchy="false" form="prefix">(</mo><msub><mi>r</mi><mi>i</mi></msub><mo>×</mo><msub><mi>J</mi><mi>i</mi></msub><mo>+</mo><msub><mi>K</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><msub><mi>K</mi><mi>e</mi></msub></mrow><annotation encoding="application/x-tex">
+L_{k+1}=L_k+\sum_i(r_i\times J_i+K_i)+K_e
+</annotation></semantics></math></p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math> 将物体系向量变换到惯性系，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>I</mi><mi>B</mi></msub><annotation encoding="application/x-tex">I_B</annotation></semantics></math> 为质心处的物体系惯量。先用半步估计中点角速度，再左乘旋转增量，用新姿态恢复角速度。</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>R</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mrow><mi mathvariant="normal">exp</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">[</mo><msub><mi>ω</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">d</mi></mrow></msub><msub><mo stretchy="false" form="postfix">]</mo><mo>×</mo></msub><mi mathvariant="normal">Δ</mi><mi>t</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>R</mi><mi>k</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>ω</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>R</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><msub><mi>I</mi><mi>B</mi></msub><msubsup><mi>R</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow><mi>T</mi></msubsup><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><msub><mi>L</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">
+R_{k+1}=\exp([\omega_{\mathrm{mid}}]_\times\Delta t)R_k,\qquad
+\omega_{k+1}=(R_{k+1}I_BR_{k+1}^{T})^{-1}L_{k+1}
+</annotation></semantics></math></p>
+<p>若冲量在区间内的 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>τ</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\tau_i</annotation></semantics></math> 时刻发生，忽略其他外力时，位置更新为</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>p</mi><mi>k</mi></msub><mo>+</mo><msub><mi>v</mi><mi>k</mi></msub><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>+</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mi>g</mi><mi mathvariant="normal">Δ</mi><msup><mi>t</mi><mn>2</mn></msup><mo>+</mo><mfrac><mn>1</mn><mi>m</mi></mfrac><munder><mo>∑</mo><mi>i</mi></munder><mo stretchy="false" form="prefix">(</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>−</mo><msub><mi>τ</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msub><mi>J</mi><mi>i</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
+p_{k+1}=p_k+v_k\Delta t+\tfrac12 g\Delta t^2+
+\frac{1}{m}\sum_i(\Delta t-\tau_i)J_i .
+</annotation></semantics></math></p>
+<p>持续夹持可按子步累积冲量及其时间矩。力臂显著变化时逐子步求角冲量。已记录的绕质心力矩包含力臂贡献，直接积分该字段时不能再加一次叉乘。对有空气阻力的轨迹，还要计入阻力对速度与位置的贡献。</p>
+<h2 id="物理参数如何得到">物理参数如何得到</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>参数</th>
+<th>网络表示与训练策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>质量、质心</td>
+<td>质量用正值参数化，质心允许偏离可见点云中心</td>
+</tr>
+<tr>
+<td>惯量</td>
+<td>令二阶质量矩 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mi>A</mi><msup><mi>A</mi><mi>T</mi></msup></mrow><annotation encoding="application/x-tex">C=AA^T</annotation></semantics></math>，构造 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>I</mi><mi>B</mi></msub><mo>=</mo><mrow><mi mathvariant="normal">t</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>I</mi><mn>3</mn></msub><mo>−</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">I_B=\mathrm{tr}(C)I_3-C</annotation></semantics></math>，避免退化</td>
+</tr>
+<tr>
+<td>摩擦及柔性</td>
+<td>按接触双方编码，结合动作和响应修正</td>
+</tr>
+<tr>
+<td>不确定性</td>
+<td>首版估计分量方差，后续分别积分碰撞与无碰撞等分支</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>仅观察重力下的运动无法辨识质量。缺少力反馈时，速度变化往往只约束冲量与质量之比。先用已知参数验证积分，再测试隐变量估计能否改善运动预测。</p>
+</blockquote>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>05　/　07</span></footer></section><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main>
+<h1 id="数据改造与训练策略">05　数据改造与训练策略</h1>
+<h2 id="沿用现有物块划分">沿用现有物块划分</h2>
+<table>
+<thead>
+<tr>
+<th>现有数据</th>
+<th style="text-align: right;">训练</th>
+<th style="text-align: right;">验证</th>
+<th style="text-align: right;">测试</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物块数</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td>轨迹数</td>
+<td style="text-align: right;">3,500</td>
+<td style="text-align: right;">600</td>
+<td style="text-align: right;">600</td>
+</tr>
+<tr>
+<td>200 Hz 预测窗口</td>
+<td style="text-align: right;">863,882</td>
+<td style="text-align: right;">147,950</td>
+<td style="text-align: right;">147,739</td>
+</tr>
+</tbody>
+</table>
+<p>保留原始轨迹、完整点云和训练窗口。新增文件通过轨迹 ID、物理步号、相机 ID 和时间戳关联。所有重渲染视角、噪声版本和动作分支继承原始划分，防止同一场景跨集合泄露。</p>
+<h2 id="新增三组数据">新增三组数据</h2>
+<p><strong>观测层。</strong> 将虚拟相机按手眼外参固定到夹爪，先在可恢复场景中回放位姿，检查指尖投影、遮挡与近裁剪。无夹爪轨迹另设独立观测路径。保存 RGB、米制深度、有效掩码、标定和时间戳。相机参数待硬件确认。</p>
+<p><strong>训练专用真值。</strong> 保存真实分割、可见比例、完整点云、刚体状态、质量、质心、惯量和接触来源。部分批次需要从场景模型恢复惯量和主轴，先核对质量及质心偏移。真实宽度比、固定标记和环境物理属性也属于此层。</p>
+<p><strong>预测标签。</strong> 将每 10 个 0.5 ms 子步聚合为一个 5 ms 区间，按左闭右开规则分配接触。先按夹爪编号和环境分别累计冲量及绕质心角冲量。有可靠指尖标识时再细分左右指。未记录的字段用缺失掩码，不能当成零作用。</p>
+<h2 id="训练顺序">训练顺序</h2>
+<ol type="1">
+<li><strong>真值回放。</strong> 用已记录的力和力矩检查动量、角动量、姿态和位置。对阻力仅按 200 Hz 保存的批次，单列近似积分的残差。</li>
+<li><strong>教师模型。</strong> 用完整几何和真实当前状态学习接触，对比直接回归、总冲量预测、分来源冲量预测。三组保持相同的样本和预测时距。</li>
+<li><strong>视觉学生。</strong> 训练目标跟踪、表面几何和状态校正，再用状态、旋转、接触、冲量及不确定性损失联合微调。蒸馏时降低不可见区域的权重。</li>
+<li><strong>补采与扰动。</strong> 优先补同初态不同指令、同外形不同质量或质心、遮挡重现和相似物体干扰。按真实相机测量加入深度缺失、模糊、延迟及标定误差。</li>
+</ol>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>06　/　07</span></footer></section><section><header>SOMA &nbsp; / &nbsp; ROBOTICS<span>动力学世界模型　·　技术方案</span></header><main>
+<h1 id="实时部署与实验验收">06　实时部署与实验验收</h1>
+<h2 id="两条更新频率">两条更新频率</h2>
+<p>相机按实际帧率更新几何，先按 30 至 60 Hz 测试。机器人每 5 ms 更新一次状态并预测未来 25 ms。若相机为 30 Hz，相邻图像间隔约 33 ms，已超过单次预测范围。无图期间需要连续推进内部状态，并按观测年龄报告误差。</p>
+<p>现有基线在 RTX 4060 Laptop GPU 上，批量为 1、使用 1,024 点时，前向平均约 1.12 ms，含数据准备与回传平均约 2.12 ms，均不含相机感知。新模型将动力学链路 4 ms 作为初步预算，另留 1 ms 余量。视觉并发下仍须实测 P95、P99 和超过 5 ms 的周期比例。</p>
+<h2 id="分阶段决策">分阶段决策</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>阶段</th>
+<th>主要变化</th>
+<th>进入下一阶段前要回答的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V0 基线</td>
+<td>保留 PointNet 与 GRU</td>
+<td>同一窗口能否复现旧结果，子步真值积分能否解释运动？</td>
+</tr>
+<tr>
+<td>V1 动力学</td>
+<td>已知参数、接触图与积分</td>
+<td>首碰、滑移和释放误差是否改善，是否牺牲自由飞行精度？</td>
+</tr>
+<tr>
+<td>V2 局部环境</td>
+<td>替换环境真值，保留目标真值</td>
+<td>误差来自视野缺失、深度噪声还是碰撞判断？</td>
+</tr>
+<tr>
+<td>V3 视觉状态</td>
+<td>取消目标真值，加入递归校正</td>
+<td>遮挡后能否恢复跟踪，初始估计误差如何传播？</td>
+</tr>
+<tr>
+<td>V4 动作条件</td>
+<td>在线参数估计、多种未来</td>
+<td>能否区分不同控制计划，置信区间是否可靠？</td>
+</tr>
+</tbody>
+</table>
+<p>分别报告当前状态误差、给定真实状态的动力学误差，以及从视觉到未来绝对状态的总误差。按预测时距、接触事件、遮挡率和速度分组，记录位置、旋转、速度误差及接触 F1、时机误差、冲量误差和区间覆盖率。以轨迹为单位估计置信区间，先用验证集选型，锁定模型后再评测测试集。</p>
+<blockquote>
+<p>首轮交付建议为真值积分残差报告、单爪与双爪腕相机回放、V1 对照实验。若先发现坐标、时间戳或力矩方向不一致，先修正数据对齐，再判断网络结构的收益。</p>
+</blockquote>
+<h2 id="参考研究">参考研究</h2>
+<ul>
+<li><a href="https://arxiv.org/abs/1806.01242">Graph Networks as Learnable Physics Engines for Inference and Control</a> · 交互建模</li>
+<li><a href="https://arxiv.org/abs/2212.03574">Learning Rigid Dynamics with Face Interaction Graph Networks</a> · 局部几何</li>
+<li><a href="https://proceedings.mlr.press/v155/pfrommer21a.html">ContactNets</a> · 接触约束与摩擦　<a href="https://arxiv.org/abs/2312.08344">FoundationPose</a> · 有模型或参考图像的位姿跟踪</li>
+</ul>
+</main><footer>ARM MODEL　 /　 2026.12.16<span>07　/　07</span></footer></section>
+<script>for(let m of document.querySelectorAll('main')){let z=100;while(m.getBoundingClientRect().bottom>m.parentNode.getBoundingClientRect().top+1015&&z>70)m.style.zoom=(--z)+'%'}</script></html>
