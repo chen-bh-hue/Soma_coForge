@@ -1,0 +1,11 @@
+{
+  "available": true,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "iterations": 300,
+  "p50_ms": 10.98244998138398,
+  "p95_ms": 22.020515004987832,
+  "p99_ms": 23.82329400454182,
+  "over_4ms_fraction": 1.0,
+  "deadline_miss_fraction": 1.0,
+  "scope": "Preloaded batch 1, visual inference every 6 dynamics calls; excludes acquisition and transfer."
+}

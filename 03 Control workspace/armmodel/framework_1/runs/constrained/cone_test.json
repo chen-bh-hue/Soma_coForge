@@ -1,0 +1,7 @@
+{
+  "windows": 4096,
+  "max_negative_normal_Ns": 0.0,
+  "max_friction_excess_Ns": 9.094947017729282e-13,
+  "max_combined_cone_excess_Ns": 7.275957614183426e-11,
+  "scope": "Predicted local equivalent contact patches; excludes true geometric penetration and complementarity."
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "turn": 0,
+    "score": 0.5728443264961243,
+    "seconds": 4.414529700006824,
+    "accepted": true,
+    "operator": "global"
+  },
+  {
+    "turn": 1,
+    "score": 0.5701139569282532,
+    "seconds": 4.456539800041355,
+    "accepted": true,
+    "operator": "global"
+  },
+  {
+    "turn": 2,
+    "score": 0.5641801953315735,
+    "seconds": 4.415819599991664,
+    "accepted": true,
+    "operator": "global"
+  },
+  {
+    "turn": 3,
+    "score": 0.5495399832725525,
+    "seconds": 4.399974600004498,
+    "accepted": true,
+    "operator": "global"
+  },
+  {
+    "turn": 4,
+    "score": 0.5438010096549988,
+    "seconds": 4.42875380004989,
+    "accepted": true,
+    "operator": "global"
+  },
+  {
+    "turn": 5,
+    "score": 0.537183403968811,
+    "seconds": 4.355522600002587,
+    "accepted": true,
+    "operator": "global"
+  }
+]

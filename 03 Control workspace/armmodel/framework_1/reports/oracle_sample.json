@@ -1,0 +1,122 @@
+[
+  {
+    "batch": "free_flight_v1",
+    "episode": "box-001-flight-001",
+    "split": "train",
+    "windows": 97,
+    "exact_drag": false,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 2.722972654592751e-07,
+    "angular_max": 4.856725898641782e-17,
+    "position_max_m": 1.2261950380567194e-05
+  },
+  {
+    "batch": "environment_collision_v1",
+    "episode": "box-001-floor-01",
+    "split": "train",
+    "windows": 152,
+    "exact_drag": false,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 2.840961433629713e-05,
+    "angular_max": 9.01210467575625e-06,
+    "position_max_m": 3.403720476760247e-07
+  },
+  {
+    "batch": "single_gripper_v1",
+    "episode": "box-001-grasp-01",
+    "split": "train",
+    "windows": 76,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 8.476050963829818e-17,
+    "angular_max": 3.7502730065077035e-09,
+    "position_max_m": 2.2888491377299405e-16
+  },
+  {
+    "batch": "gripper_environment_v1",
+    "episode": "box-001-collision_then_grasp-floor-01",
+    "split": "train",
+    "windows": 140,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 9.240424690047202e-17,
+    "angular_max": 3.844328896213522e-06,
+    "position_max_m": 3.7238012298709097e-16
+  },
+  {
+    "batch": "two_gripper_relay_v1",
+    "episode": "box-001-relay-01",
+    "split": "train",
+    "windows": 152,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 1.9807738940056127e-16,
+    "angular_max": 3.7502731533001635e-09,
+    "position_max_m": 4.965068306494546e-16
+  },
+  {
+    "batch": "two_gripper_environment_v1",
+    "episode": "box-001-relay-after_second-fixed_block-01",
+    "split": "train",
+    "windows": 176,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 2.444250928413019e-16,
+    "angular_max": 1.7564546045073146e-06,
+    "position_max_m": 4.965068306494546e-16
+  },
+  {
+    "batch": "sustained_grasp_v1",
+    "episode": "box-001-sustain-01",
+    "split": "train",
+    "windows": 474,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 7.653653775766162e-17,
+    "angular_max": 4.372141972335236e-09,
+    "position_max_m": 3.330680367628952e-16
+  },
+  {
+    "batch": "cooperative_grasp_v1",
+    "episode": "box-001-cooperative-01",
+    "split": "train",
+    "windows": 456,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 4.1292120260635004e-17,
+    "angular_max": 3.7754979263287355e-10,
+    "position_max_m": 3.3450938666784586e-16
+  },
+  {
+    "batch": "cooperative_environment_v1",
+    "episode": "box-001-cooperative-fixed_block-01",
+    "split": "train",
+    "windows": 600,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 5.386251540581712e-17,
+    "angular_max": 9.898788352400978e-10,
+    "position_max_m": 2.237994986951949e-16
+  },
+  {
+    "batch": "cooperative_differential_v1",
+    "episode": "box-001-combined_offset-01",
+    "split": "train",
+    "windows": 680,
+    "exact_drag": true,
+    "mass_kg": 0.09983849916135921,
+    "com_offset_m": 0.0,
+    "linear_max": 4.01635325167429e-17,
+    "angular_max": 5.39748577003914e-10,
+    "position_max_m": 3.3450938666784586e-16
+  }
+]

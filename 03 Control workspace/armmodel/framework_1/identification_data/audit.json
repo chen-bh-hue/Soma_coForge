@@ -1,0 +1,26 @@
+{
+  "train": {
+    "examples": 420,
+    "assets": 35,
+    "mean_relative_mass_error": 1.7404022897294464e-06,
+    "mean_relative_inertia_error": 0.000646558504972985,
+    "min_rank": 6,
+    "median_condition": 2.524210530010064
+  },
+  "validation": {
+    "examples": 72,
+    "assets": 6,
+    "mean_relative_mass_error": 1.8534205168870555e-06,
+    "mean_relative_inertia_error": 0.0004399546778320537,
+    "min_rank": 6,
+    "median_condition": 2.18991050538454
+  },
+  "test": {
+    "examples": 72,
+    "assets": 6,
+    "mean_relative_mass_error": 2.7466761334178613e-06,
+    "mean_relative_inertia_error": 0.0007236780495811692,
+    "min_rank": 6,
+    "median_condition": 2.315452050103305
+  }
+}

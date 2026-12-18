@@ -1,0 +1,6 @@
+{
+  "windows": 4096,
+  "mean_relative_mass_error": 2.1508686542510986,
+  "mean_relative_inertia_error": 4.59960412979126,
+  "note": "Original trajectories have fixed properties per asset; see identification_data for controlled variations."
+}

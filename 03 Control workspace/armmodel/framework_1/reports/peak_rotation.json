@@ -1,0 +1,24 @@
+{
+  "episode": "box-003-fixed_block-01",
+  "time_s": 0.045,
+  "residual_Nms": [
+    0.00028955852081319865,
+    0.0002040939395937377,
+    5.990662599077677e-05
+  ],
+  "delta_L": [
+    -0.0030077349000156577,
+    0.0077511549702832735,
+    -0.008754618928704293
+  ],
+  "contact_K": [
+    -0.0032972934208288563,
+    0.007547061030689536,
+    -0.00881452555469507
+  ],
+  "orientation_error_rad": 0.047507909679106834,
+  "max_orientation_error_rad": 0.07748676282274128,
+  "peak_window": 9,
+  "contact_rows": 11,
+  "explanation": "5 ms sampled angular momentum; midpoint orientation uses endpoint true angular velocities. Contact solver and discrete integration contribute to residual."
+}

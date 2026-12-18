@@ -1,0 +1,9 @@
+{
+  "replayed_momentum_residual_Nms": 0.0003592871808556302,
+  "angular_velocity_error": 7.220039866239927e-08,
+  "window_start_s": 0.045,
+  "rotation_error_rad": 2.0635253210692592e-10,
+  "velocity_error": 0.0001357538187852051,
+  "integrator": 0,
+  "drag": "held at recorded 200 Hz value"
+}

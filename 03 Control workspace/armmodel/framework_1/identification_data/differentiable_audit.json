@@ -1,0 +1,20 @@
+{
+  "train": {
+    "examples": 420,
+    "observable_fraction": 1.0,
+    "relative_mass_error": 1.7404022896969718e-06,
+    "relative_inertia_error": 0.0006465585049730295
+  },
+  "validation": {
+    "examples": 72,
+    "observable_fraction": 1.0,
+    "relative_mass_error": 1.8534205168507703e-06,
+    "relative_inertia_error": 0.0004399546778321737
+  },
+  "test": {
+    "examples": 72,
+    "observable_fraction": 1.0,
+    "relative_mass_error": 2.746676133421349e-06,
+    "relative_inertia_error": 0.00072367804958135
+  }
+}

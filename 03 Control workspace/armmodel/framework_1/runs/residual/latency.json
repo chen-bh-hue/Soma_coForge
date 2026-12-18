@@ -1,0 +1,27 @@
+{
+  "cpu": {
+    "mean_ms": 4.503854332530561,
+    "p50_ms": 4.381750011816621,
+    "p95_ms": 5.210015032207593,
+    "p99_ms": 5.4623209685087195,
+    "over_4ms_fraction": 1.0,
+    "deadline_miss_fraction": 0.1
+  },
+  "cuda": {
+    "mean_ms": 11.08031033538282,
+    "p50_ms": 10.77129997429438,
+    "p95_ms": 14.265814982354643,
+    "p99_ms": 15.185894003370759,
+    "over_4ms_fraction": 1.0,
+    "deadline_miss_fraction": 1.0
+  },
+  "measurement": {
+    "batch_size": 1,
+    "warmup": 50,
+    "repetitions": 300,
+    "torch": "2.13.0+cu126",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "scope": "Preloaded input and model; excludes loading, transfer, and concurrent vision."
+  }
+}

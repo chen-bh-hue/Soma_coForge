@@ -1,0 +1,52 @@
+{
+  "free_flight_v1": {
+    "frames": 11691,
+    "visible": 1110,
+    "visible_fraction": 0.0949448293559148
+  },
+  "environment_collision_v1": {
+    "frames": 14476,
+    "visible": 11023,
+    "visible_fraction": 0.7614672561481072
+  },
+  "single_gripper_v1": {
+    "frames": 4512,
+    "visible": 3749,
+    "visible_fraction": 0.830895390070922
+  },
+  "gripper_environment_v1": {
+    "frames": 8272,
+    "visible": 4713,
+    "visible_fraction": 0.5697533849129593
+  },
+  "two_gripper_relay_v1": {
+    "frames": 4324,
+    "visible": 3321,
+    "visible_fraction": 0.7680388529139686
+  },
+  "two_gripper_environment_v1": {
+    "frames": 15228,
+    "visible": 7566,
+    "visible_fraction": 0.49684791174152876
+  },
+  "sustained_grasp_v1": {
+    "frames": 53515,
+    "visible": 52007,
+    "visible_fraction": 0.9718209847706251
+  },
+  "cooperative_grasp_v1": {
+    "frames": 26069,
+    "visible": 25373,
+    "visible_fraction": 0.9733016226169013
+  },
+  "cooperative_environment_v1": {
+    "frames": 16197,
+    "visible": 15961,
+    "visible_fraction": 0.9854294005062666
+  },
+  "cooperative_differential_v1": {
+    "frames": 38997,
+    "visible": 38113,
+    "visible_fraction": 0.9773315896094571
+  }
+}
