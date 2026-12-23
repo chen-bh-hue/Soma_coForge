@@ -1,6 +1,6 @@
 # Soma-coForge · 多机械臂协同装配
 
-[English](README.md) | **中文**　·　[项目汇报](91%20Meetings/12-24-SRT大组会/)　[English PPTX](91%20Meetings/12-24-SRT%E5%A4%A7%E7%BB%84%E4%BC%9A/Multi-Arm-Assembly-EN.pptx) · [中文 PPTX](91%20Meetings/12-24-SRT%E5%A4%A7%E7%BB%84%E4%BC%9A/%E5%A4%9A%E6%9C%BA%E6%A2%B0%E8%87%82%E5%8D%8F%E5%90%8C-%E9%99%88%E7%82%B3%E8%B5%AB.pptx)
+[English](README.md) | **中文**
 
 清华大学 LEAD 实验室机械臂群体协同小组研究如何让多台低成本移动机械臂从混杂料筐中取出异形零件，协同搬运，并在多个工位并行装配。项目面向造运建一体化场景中的多品种、小批量生产，重点解决零件相互遮挡、来料次序未知和抓取后滑移带来的问题。
 
@@ -25,9 +25,7 @@
 | 接触动力学 | 在 MuJoCo 中用 47 种物块模型采集 4,700 条轨迹，覆盖自由运动、碰撞、单夹爪和双夹爪操作。 |
 | 短时运动预测 | PointNet + GRU 根据点云和 20 帧历史预测未来 5 帧。在 147,739 个仿真测试窗口上，位置误差为 1.219 mm，旋转向量误差为 0.01135 rad。 |
 
-![双夹爪交接索玛积木的仿真预测示例](03%20Control%20workspace/armmodel/framework_1/prediction_gifs/05_two_gripper_relay_v1/soma-006-relay-04.gif)
-
-*双夹爪交接仿真。更多示例见[运动预测动画](03%20Control%20workspace/armmodel/framework_1/prediction_gifs/)。*
+*仿真示例见[运动预测动画](03%20Control%20workspace/armmodel/framework_1/prediction_gifs/)。*
 
 **当前局限与下一步**　短时预测误差不能直接代表真机装配精度。SourceModel-Residual 模型在长时间递推时出现明显发散。下一步将改进长时预测，训练执行误差补偿模型，并在仿真和真机上联合验证感知、控制与多工位调度。
 

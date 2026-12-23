@@ -1,6 +1,6 @@
 # Soma-coForge · Multi-Arm Assembly
 
-**English** | [中文](README_CN.md)　·　[Project briefing](91%20Meetings/12-24-SRT大组会/)　[English PPTX](91%20Meetings/12-24-SRT%E5%A4%A7%E7%BB%84%E4%BC%9A/Multi-Arm-Assembly-EN.pptx) · [中文 PPTX](91%20Meetings/12-24-SRT%E5%A4%A7%E7%BB%84%E4%BC%9A/%E5%A4%9A%E6%9C%BA%E6%A2%B0%E8%87%82%E5%8D%8F%E5%90%8C-%E9%99%88%E7%82%B3%E8%B5%AB.pptx)
+**English** | [中文](README_CN.md)
 
 At Tsinghua University’s LEAD Lab, the Robotic Arm Swarm Collaboration Group studies how low-cost mobile manipulators can pick irregular parts from a mixed bin, transport them together and assemble them at several stations in parallel. Our goal is to integrate manufacturing, transport and construction in high-mix, low-volume settings where parts obscure one another, arrive in an unknown order and can slip after grasping.
 
@@ -25,9 +25,7 @@ The December 24 project briefing reports the following results from separate exp
 | Contact dynamics | We collected 4,700 MuJoCo trajectories across 47 object models, covering free motion, collisions and manipulation with one or two grippers. |
 | Short-term motion prediction | PointNet + GRU uses point clouds and 20 frames of history to predict the next five frames. Across 147,739 simulated test windows, position error was 1.219 mm and rotation-vector error was 0.01135 rad. |
 
-![Simulated motion prediction for a two-gripper Soma piece handoff](03%20Control%20workspace/armmodel/framework_1/prediction_gifs/05_two_gripper_relay_v1/soma-006-relay-04.gif)
-
-*Simulated handoff between two grippers. Browse more [motion prediction examples](03%20Control%20workspace/armmodel/framework_1/prediction_gifs/).*
+*Browse more [motion prediction examples](03%20Control%20workspace/armmodel/framework_1/prediction_gifs/).*
 
 **Limitations and next steps**　Short-term prediction error does not measure physical assembly accuracy. The SourceModel-Residual model diverged during long rollouts. We plan to improve long-term predictions, train an execution-error compensation model and test perception, control and multi-station scheduling together in simulation and on hardware.
 
