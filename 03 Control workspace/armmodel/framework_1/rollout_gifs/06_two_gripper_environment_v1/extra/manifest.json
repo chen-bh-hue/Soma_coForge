@@ -1,0 +1,50 @@
+[
+  {
+    "batch_id": "two_gripper_environment_v1",
+    "episode_id": "cylinder-004-relay-after_second-free_block-01",
+    "split": "test",
+    "asset_id": "cylinder-004",
+    "family": "cylinder",
+    "gripper_count": "2",
+    "environment_kind": "free_block",
+    "environment_asset_id": "box-007",
+    "environment_mesh": "datasets/two_gripper_environment_v1/models/box-007.obj",
+    "event_order": "after_second",
+    "differential_case": "",
+    "source_episode_id": "cylinder-004-relay-01",
+    "physics_dt_s": "0.0005",
+    "state_dt_s": "0.0005",
+    "frames": "1761",
+    "duration_s": "0.88",
+    "contact_rows": "569",
+    "has_recorded_point_cloud": "False",
+    "file": "datasets/two_gripper_environment_v1/episodes/cylinder-004-relay-after_second-free_block-01.npz",
+    "model_obj": "datasets/two_gripper_environment_v1/models/cylinder-004.obj",
+    "model_mjcf": "datasets/two_gripper_environment_v1/models/cylinder-004.xml",
+    "bytes": "2252597",
+    "source_batch_id": "two_gripper_relay_v1",
+    "geometry_point_cloud": "datasets/asset_point_clouds_v1/test/cylinder-004.pcd",
+    "environment_geometry_point_cloud": "datasets/asset_point_clouds_v1/test/box-007.pcd",
+    "gif": "cylinder-004-relay-after_second-free_block-01.gif",
+    "contacts_s": [
+      [
+        0.137,
+        0.20550000000000002
+      ],
+      [
+        0.358,
+        0.4255
+      ],
+      [
+        0.5195,
+        0.526
+      ]
+    ],
+    "windows": 157,
+    "mean_mm": 347.0081833953675,
+    "peak_mm": 1055.4936742076814,
+    "mean_deg": 94.3102181854631,
+    "end_mm": 1055.4936742076814,
+    "end_deg": 160.21018894258663
+  }
+]

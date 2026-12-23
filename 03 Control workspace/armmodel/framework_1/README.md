@@ -1,5 +1,7 @@
 # framework_1
 
+当前实现见 [模型架构与推理说明](ARCHITECTURE.md)，包含 Residual 数据流图、模型分支及可运行示例。
+
 V2 方案见 [技术方案](../train/docs/physics_alns_v2.md)。从 armmodel 根目录执行以下命令。
 
 | 模块 | 功能 |
@@ -51,3 +53,13 @@ python -m framework_1.summarize
 分块搜索的结果见 [ALNS 对照](ALNS_RESULTS.md)。原始单源接触头将环境合并为一个来源，联合修正采用固定候选和有限迭代，尚不保证真实几何非穿透与接触互补。视觉训练使用短序列 RGB-D、相机位姿和夹爪本体状态，遮挡下状态估计仍有明显误差。
 
 RigidFormer 适配使用作者的解码器、锚点池化和刚体投影，结合本工程历史编码和状态输出头。Windows 上采用 PyTorch SDPA。它是适配对照，尚未复现论文完整训练管线。源码版本与 MIT 许可见 vendor/rigidformer_authors。论文见 [RigidFormer](https://arxiv.org/abs/2605.09196)。
+
+## 轨迹 GIF
+
+双击 [离线浏览页](trajectory_gifs/index.html) 查看原始采集轨迹。第 06 组 6 条，其余每批 5 条，共 51 条，覆盖 47 个物块。manifest.json 记录每张 GIF 对应的原始文件和划分。运行 `python -m framework_1.trajectory_gifs` 可补生成缺失的 GIF，依赖 Pillow 和 Windows Arial 字体。回放按存档 qpos 和 qvel 取样，颜色和轨迹线为显示标注。跟随镜头下远离目标的夹爪可能移出画面。每次循环末尾停留 0.5 秒。
+
+## 测试集预测对照
+[离线浏览](prediction_gifs/index.html) · [总览图](prediction_gifs/preview.png)。运行 `python -m framework_1.compare_gifs` 后运行 `python -m framework_1.compare_gallery`。更换权重后请使用新输出目录，以免复用旧图。每条同名 NPZ 保存完整窗口的 anchor_time、time（秒）、truth、prediction（世界位置米及 wxyz 四元数）、mm、deg。固定种子 25，按批次和资产选样。输入真实历史与完整几何，预测未来 25 ms，非递归长时外推。青色预测轮廓透过遮挡显示，夹爪和环境取自记录。
+
+## 长时递推
+[离线回放](rollout_gifs/index.html) · [分时距统计](rollout_gifs/horizons.csv)。依次执行 `python -m framework_1.rollout`、`python -m framework_1.render_rollout` 和 `python -m framework_1.rollout_report`。沿用 prediction_gifs 清单。物块历史仅用 0–19 帧，首帧加速度沿用打包数据的零值。随后每 5 ms 取第一步输出，按当前预测姿态转回世界系并累加位姿、线角速度和加速度。夹爪和环境仅使用至预测起点的实测历史，按预测坐标重算。静态点云、惯量和重力保留。NPZ 中 state 和 truth_state 为世界系 19 维状态，elapsed 为相对最后观测的秒数。图中镜头随距离拉远，标记半径仅用于显示。

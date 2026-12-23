@@ -1,0 +1,3 @@
+# Local Mask2Former weights
+/02 Perception workspace/rock-mask2former-提交版 3/rock-mask2former-提交版/out_mask2former_q180_v2/checkpoint-4930/model.safetensors
+/02 Perception workspace/rock-mask2former-提交版 3/rock-mask2former-提交版/语义识别/best.pth

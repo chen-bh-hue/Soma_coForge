@@ -1,0 +1,19 @@
+# 岩石实例分割提交版 — Python 依赖
+# 建议 Python 3.10+，先创建虚拟环境或 conda 环境后安装
+
+torch>=2.0.0
+torchvision>=0.15.0
+transformers>=4.36.0
+accelerate>=0.25.0
+safetensors>=0.4.0
+numpy>=1.24.0
+Pillow>=10.0.0
+opencv-python-headless>=4.8.0
+scipy>=1.11.0
+matplotlib>=3.7.0
+tqdm>=4.66.0
+
+# Web 服务（命令行预测可不必装，但推荐一并安装）
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9

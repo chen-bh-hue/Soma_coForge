@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import importlib.util
+import time
+from pathlib import Path
+
 import numpy as np
 from scipy.optimize import least_squares
 
 import model
+import ik_NLP_MPC
+import ik_NLP_QP
+import ik_NLP_SQP
+import ik_ZeroSpace
+import ik_weightedJac
 
 # 位置逆运动学。整车状态与 model.forward9 相同：
 # state = [x_mm, y_mm, yaw_deg, q1…q6_deg]。
@@ -202,39 +211,300 @@ def inverse_contacts(
     }
 
 
-# 演示函数
-def _demo() -> None:
+# 文件名带空格，不能直接 import。只取其中的单点 inverse。
+def _load_legacy_nlp():
+    path = Path(__file__).resolve().parent / "ik NLP.py"
+    spec = importlib.util.spec_from_file_location("ik_nlp_legacy", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"无法加载 {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# 终端里汉字占两列，按显示宽度对齐表格。
+def _display_width(text: str) -> int:
+    return sum(2 if ord(char) > 127 else 1 for char in text)
+
+
+def _pad(text: str, width: int, align: str = "left") -> str:
+    gap = max(0, width - _display_width(text))
+    if align == "right":
+        return " " * gap + text
+    if align == "center":
+        left = gap // 2
+        return " " * left + text + " " * (gap - left)
+    return text + " " * gap
+
+
+def _print_table(headers: list[str], rows: list[list[str]], aligns: list[str] | None = None) -> None:
+    aligns = ["left"] + ["right"] * (len(headers) - 1) if aligns is None else aligns
+    widths = [_display_width(title) for title in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], _display_width(cell))
+    line = "  ".join(_pad(title, widths[index], "center") for index, title in enumerate(headers))
+    rule = "  ".join("-" * widths[index] for index in range(len(headers)))
+    print(line)
+    print(rule)
+    for row in rows:
+        print("  ".join(_pad(cell, widths[index], aligns[index]) for index, cell in enumerate(row)))
+
+
+def _step_count(result: dict) -> int:
+    for key in ("nfev", "iterations", "cycles"):
+        if key in result:
+            return int(result[key])
+    return -1
+
+
+def _contact_error(state, target_L, target_R) -> float:
+    pose = model.forward9(state)
+    left = float(np.linalg.norm(pose["pL"] - target_L))
+    right = float(np.linalg.norm(pose["pR"] - target_R))
+    return max(left, right)
+
+
+def _point_error(state, target_mm, target_point: str) -> float:
+    position = model.forward9(state)[target_point]
+    return float(np.linalg.norm(position - target_mm))
+
+
+def _posture_dev(state, state_ref) -> float:
+    pose = model.ACCURACY * _posture_error(np.asarray(state, dtype=float).reshape(9), state_ref)
+    return float(np.linalg.norm(pose))
+
+
+# 同一组可达目标。一半从零位出发，一半从目标附近的扰动初值出发。
+def _benchmark_cases(n_random: int = 6, seed: int = 1) -> list[dict]:
+    rng = np.random.default_rng(seed)
+    lower, upper = joint_bounds()
     home = np.zeros(9)
     pose = model.forward9(home)
-    target = pose["pM"] + np.array([180.0, -60.0, -140.0])
-    solved = inverse(target, state0=home, target_point="pM")
-    print("平移目标误差 / mm:", round(solved["norm_mm"], 4), "success:", solved["success"])
-    print("解出的状态:", np.round(solved["state"], 2))
+    shift = np.array([40.0, -20.0, -30.0])
+    cases = [
+        {
+            "name": "home-shift",
+            "state0": home,
+            "state_ref": home,
+            "pL": pose["pL"] + shift,
+            "pR": pose["pR"] + shift,
+            "pM": pose["pM"] + shift,
+        }
+    ]
 
-    rng = np.random.default_rng(1)
-    sample = model.sample_state(1, rng=rng)[0]
-    reached = model.forward9(sample)["pL"]
-    guess = _project(sample + rng.normal(0.0, 8.0, size=9), *joint_bounds())
-    back = inverse(reached, state0=guess, state_ref=sample, target_point="pL", tol_mm=0.5)
-    print("回到采样位形误差 / mm:", round(back["norm_mm"], 4), "success:", back["success"])
+    nearby = model.pack_state([40.0, -25.0, 20.0], [15.0, -20.0, 30.0, -25.0, 10.0, 5.0])
+    nearby_pose = model.forward9(nearby)
+    guess = _project(nearby + rng.normal(0.0, 8.0, size=9), lower, upper)
+    cases.append(
+        {
+            "name": "recover-nearby",
+            "state0": guess,
+            "state_ref": nearby,
+            "pL": nearby_pose["pL"],
+            "pR": nearby_pose["pR"],
+            "pM": nearby_pose["pM"],
+        }
+    )
 
-    state = model.pack_state([40.0, -25.0, 20.0], [15.0, -20.0, 30.0, -25.0, 10.0, 5.0])
-    numerical = np.zeros((12, 9))
-    step = np.array([1e-3, 1e-3, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4])
-    for index in range(9):
-        plus = state.copy()
-        minus = state.copy()
-        plus[index] += step[index]
-        minus[index] -= step[index]
-        numerical[:, index] = (
-            residual(plus, target, home, model.ACCURACY, "pM")
-            - residual(minus, target, home, model.ACCURACY, "pM")
-        ) / (2.0 * step[index])
-    analytic = residual_jacobian(state, target, home, model.ACCURACY, "pM")
-    gap = np.max(np.abs(analytic - numerical))
-    print(f"残差雅可比核对: max|差| = {gap:.3e}")
+    for index in range(n_random):
+        base = rng.uniform([-60.0, -30.0, -20.0], [60.0, 50.0, 20.0])
+        joints = rng.uniform([-30.0, -50.0, -10.0, -25.0, -20.0, 0.0], [30.0, -5.0, 45.0, 25.0, 20.0, 25.0])
+        goal = _project(model.pack_state(base, joints), lower, upper)
+        reached = model.forward9(goal)
+        if index % 2 == 0:
+            start = home
+            reference = home
+            tag = f"home-to-{index}"
+        else:
+            start = _project(goal + rng.normal(0.0, 6.0, size=9), lower, upper)
+            reference = goal
+            tag = f"recover-{index}"
+        cases.append(
+            {
+                "name": tag,
+                "state0": start,
+                "state_ref": reference,
+                "pL": reached["pL"],
+                "pR": reached["pR"],
+                "pM": reached["pM"],
+            }
+        )
+    return cases
+
+
+def _run_solver(solver) -> tuple[dict | None, float, str]:
+    started = time.perf_counter()
+    try:
+        result = solver()
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        return result, elapsed_ms, ""
+    except Exception as exc:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        return None, elapsed_ms, str(exc)
+
+
+def _summarize(records: list[dict]) -> dict[str, float | int]:
+    errors = np.array([row["error_mm"] for row in records], dtype=float)
+    times = np.array([row["time_ms"] for row in records], dtype=float)
+    steps = np.array([row["steps"] for row in records if row["steps"] >= 0], dtype=float)
+    posture = np.array([row["posture"] for row in records], dtype=float)
+    return {
+        "success": int(sum(row["success"] for row in records)),
+        "total": len(records),
+        "mean_error": float(np.mean(errors)),
+        "max_error": float(np.max(errors)),
+        "mean_time": float(np.mean(times)),
+        "mean_steps": float(np.mean(steps)) if steps.size else float("nan"),
+        "mean_posture": float(np.mean(posture)),
+    }
+
+
+def _summary_row(name: str, stats: dict[str, float | int]) -> list[str]:
+    steps = stats["mean_steps"]
+    step_text = "-" if not np.isfinite(steps) else f"{steps:.1f}"
+    return [
+        name,
+        f"{stats['success']}/{stats['total']}",
+        f"{stats['mean_error']:.3f}",
+        f"{stats['max_error']:.3f}",
+        f"{stats['mean_time']:.1f}",
+        step_text,
+        f"{stats['mean_posture']:.3f}",
+    ]
+
+
+# 双触点：各方法按抓取入口调用。ik NLP.py 没有 inverse_contacts，不进这张表。
+def _contact_methods() -> list[tuple[str, object]]:
+    return [
+        ("NLS / ik.py", lambda case: inverse_contacts(
+            case["pL"], case["pR"], state0=case["state0"], state_ref=case["state_ref"]
+        )),
+        ("加权雅可比", lambda case: ik_weightedJac.inverse_contacts(
+            case["pL"], case["pR"], state0=case["state0"]
+        )),
+        ("零空间", lambda case: ik_ZeroSpace.inverse(
+            case["pL"], case["pR"], state0=case["state0"]
+        )),
+        ("SQP", lambda case: ik_NLP_SQP.inverse_contacts(
+            case["pL"], case["pR"], state0=case["state0"], state_ref=case["state_ref"]
+        )),
+        ("QP", lambda case: ik_NLP_QP.inverse_contacts(
+            case["pL"], case["pR"], state0=case["state0"], state_ref=case["state_ref"]
+        )),
+        ("MPC", lambda case: ik_NLP_MPC.inverse_contacts(
+            case["pL"], case["pR"], state0=case["state0"], state_ref=case["state_ref"]
+        )),
+    ]
+
+
+# 单点 pM：零空间没有单点入口。ik NLP.py 只参加这张表。
+def _point_methods(legacy_nlp) -> list[tuple[str, object]]:
+    return [
+        ("NLS / ik.py", lambda case: inverse(
+            case["pM"], state0=case["state0"], state_ref=case["state_ref"], target_point="pM"
+        )),
+        ("NLP / ik NLP.py", lambda case: legacy_nlp.inverse(
+            case["pM"], state0=case["state0"], state_ref=case["state_ref"], target_point="pM"
+        )),
+        ("加权雅可比", lambda case: ik_weightedJac.inverse(
+            case["pM"], state0=case["state0"], target_point="pM"
+        )),
+        ("SQP", lambda case: ik_NLP_SQP.inverse(
+            case["pM"], state0=case["state0"], state_ref=case["state_ref"], target_point="pM"
+        )),
+        ("QP", lambda case: ik_NLP_QP.inverse(
+            case["pM"], state0=case["state0"], state_ref=case["state_ref"], target_point="pM"
+        )),
+        ("MPC", lambda case: ik_NLP_MPC.inverse(
+            case["pM"], state0=case["state0"], state_ref=case["state_ref"], target_point="pM"
+        )),
+    ]
+
+
+def _evaluate_task(cases: list[dict], methods: list[tuple[str, object]], task: str, tol_mm: float) -> dict[str, list[dict]]:
+    grouped: dict[str, list[dict]] = {name: [] for name, _ in methods}
+    for case in cases:
+        for name, solver in methods:
+            result, elapsed_ms, message = _run_solver(lambda: solver(case))
+            if result is None:
+                grouped[name].append(
+                    {
+                        "case": case["name"],
+                        "ok": False,
+                        "success": False,
+                        "error_mm": float("inf"),
+                        "time_ms": elapsed_ms,
+                        "steps": -1,
+                        "posture": float("nan"),
+                        "message": message,
+                    }
+                )
+                continue
+            state = np.asarray(result["state"], dtype=float).reshape(9)
+            if task == "contacts":
+                error = _contact_error(state, case["pL"], case["pR"])
+            else:
+                error = _point_error(state, case["pM"], "pM")
+            grouped[name].append(
+                {
+                    "case": case["name"],
+                    "ok": True,
+                    "success": bool(error <= tol_mm),
+                    "error_mm": error,
+                    "time_ms": elapsed_ms,
+                    "steps": _step_count(result),
+                    "posture": _posture_dev(state, case["state0"]),
+                    "message": "",
+                }
+            )
+    return grouped
+
+
+def _print_summary(title: str, grouped: dict[str, list[dict]]) -> None:
+    print(title)
+    headers = ["方法", "成功", "平均误差/mm", "最大误差/mm", "平均耗时/ms", "平均步数", "姿态偏离"]
+    rows = [_summary_row(name, _summarize(records)) for name, records in grouped.items()]
+    _print_table(headers, rows)
+    print()
+
+
+def _print_case_errors(title: str, cases: list[dict], grouped: dict[str, list[dict]]) -> None:
+    print(title)
+    headers = ["算例"] + list(grouped.keys())
+    rows = []
+    for index, case in enumerate(cases):
+        row = [case["name"]]
+        for records in grouped.values():
+            item = records[index]
+            mark = "OK" if item["success"] else "NG"
+            if not item["ok"]:
+                row.append("ERR")
+            else:
+                row.append(f"{item['error_mm']:.2f}/{mark}")
+        rows.append(row)
+    _print_table(headers, rows, aligns=["left"] + ["right"] * (len(headers) - 1))
+    print()
+
+
+# 统一调用各 IK 脚本，在同一组可达目标上比较成功率、误差、耗时和相对初值的姿态偏离。
+def compare_methods(n_random: int = 6, seed: int = 1, tol_mm: float = 0.5) -> None:
+    cases = _benchmark_cases(n_random=n_random, seed=seed)
+    legacy_nlp = _load_legacy_nlp()
+    print(f"IK 方法对比  算例 {len(cases)} 组  tol = {tol_mm} mm  seed = {seed}")
+    print("成功：末端误差不超过 tol。姿态偏离：||ACCURACY * (state - state0)||，相对出发状态。")
+    print("带姿态正则的 NLS / SQP / QP / MPC 可能停在 0.5 mm 外侧，这是正则化后的最优点。")
+    print()
+
+    contact = _evaluate_task(cases, _contact_methods(), "contacts", tol_mm)
+    _print_summary("双触点逆解（左右触点误差的较大值）", contact)
+    _print_case_errors("双触点逐例误差 / mm", cases, contact)
+
+    point = _evaluate_task(cases, _point_methods(legacy_nlp), "point", tol_mm)
+    _print_summary("单点逆解（目标 pM）", point)
+    _print_case_errors("单点逐例误差 / mm", cases, point)
 
 
 # 主函数
 if __name__ == "__main__":
-    _demo()
+    compare_methods()
